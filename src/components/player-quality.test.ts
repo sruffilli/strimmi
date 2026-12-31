@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Channel, VodPlayback } from '../types';
+import type { Channel } from '../types';
 import type { PlayerPipelineOptions } from './player-pipeline';
 import type { QualityOverride, QualityTier, VideoQuality } from '../utils/video-quality';
 
@@ -67,7 +67,6 @@ vi.mock('../services/luna', () => ({
   isLunaAvailable: () => false,
   lunaRequest: vi.fn(() => ({ cancel: () => {} })),
 }));
-vi.mock('../services/media-probe', () => ({ probeMedia: vi.fn().mockResolvedValue(null) }));
 vi.mock('./toast', () => ({ showToast: vi.fn() }));
 
 import { Player } from './player';
@@ -79,10 +78,6 @@ const channels: Channel[] = [1, 2].map((index) => ({
   url: `http://host/ch${index}.m3u8`, extras: null, playlistIds: [],
   catchup: '', catchupSource: '', catchupDays: 0,
 }));
-const movie: VodPlayback = {
-  url: 'http://host/movie.m3u8', title: 'Movie 1', poster: '', accountId: 'a1',
-  itemId: 'm1', kind: 'vod', subtitles: [], resumeSecs: 0, onBack: () => {},
-};
 const tier = (height: number, bandwidth: number): QualityTier => ({
   width: height * 16 / 9, height, bandwidth, averageBandwidth: 0,
 });
@@ -218,19 +213,5 @@ describe('Player Video quality', () => {
     player.setQualityOverride(null);
     expect(store.picks[channelKey(channels[0])]).toBeUndefined();
     expect(pipeline.load).toHaveBeenCalledTimes(3);
-  });
-
-  it('reloads a title at its position with its subtitles', () => {
-    player.playVod(movie);
-    const video = document.querySelector('video')!;
-    Object.defineProperty(video, 'currentTime', { configurable: true, value: 120 });
-    expect(tracks.attachVod).toHaveBeenCalledTimes(1);
-
-    player.setQualityOverride({ height: 720, bandwidth: 3000000 });
-
-    expect(store.picks['vod:a1:vod:m1']).toEqual({ height: 720, bandwidth: 3000000 });
-    expect(pipeline.load).toHaveBeenLastCalledWith(movie.url, null, { direct: true });
-    expect(tracks.attachVod).toHaveBeenCalledTimes(2);
-    expect(tracks.attachVod).toHaveBeenLastCalledWith(movie, 'probe');
   });
 });

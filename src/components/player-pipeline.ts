@@ -1,7 +1,5 @@
 import type { AudioOption, HeaderPlayback, ManifestAudio, ManifestClosedCaption, ManifestSubtitle, SubtitleOption } from '../types';
 import { CONFIG } from '../config';
-import type { InspectionMode, InspectionUpdate } from '../../shared/inspection';
-import { connectionPolicy } from '../../shared/connection-policy';
 import { getCachedStreamMime, setCachedStreamMime } from '../services/idb-cache';
 import { parseMpd, type MpdManifest } from '../parsers/mpd-manifest';
 import {
@@ -20,7 +18,6 @@ import { StorageService } from '../services/storage-service';
 import {
   closeStreamProxy,
   openStreamProxy,
-  observeStreamProxy,
   touchStreamProxy,
   type StreamProxyCookies,
   type StreamProxyResult,
@@ -52,7 +49,6 @@ import type { MseEngine, PipelineStreamInfo } from './mse/engine';
 import { createShakaEngine, restoreShakaVideo, shakaQualityPlan, shakaQualityTiers, type ShakaPlayerLike } from './mse/shaka-engine';
 import {
   containerMime,
-  vodStreamMime,
   nativeSourceMime,
   sniffStreamContentType,
   isMpdText,
@@ -246,15 +242,7 @@ export interface PipelineManifest {
   masterText?: string;
 }
 
-export interface VodProxyRoute {
-  mode: InspectionMode | null;
-  direct: boolean;
-  reopened: boolean;
-}
-
 export interface PipelineLoadOptions {
-  vodProxy?: VodProxyRoute;
-  proxyLimit?: number;
   direct?: boolean;
   /** Every HTTP header the channel declares (see channelHttpHeaders). */
   headers?: Record<string, string>;
@@ -295,7 +283,6 @@ export interface PlayerPipelineOptions {
   onStepRestarted?: () => void;
   /** The current load's proxy session expired under it. */
   onProxyExpired?: () => void;
-  onInspection?: (update: InspectionUpdate) => void;
   /** Places the Luna picture itself when true, as the aspect fallback does. */
   onLunaDisplay?: () => boolean;
 }
@@ -417,12 +404,10 @@ export class PlayerPipeline {
   private lunaSkipToken = -1; // one playback.luna.skipped event per load
   private headersOffToken = -1;
   private proxyToken = '';
-  private unsubscribeProxy: (() => void) | null = null;
   // The held session's load label and the cookies its jar refused so far.
   private proxySession: {
     label: string;
     cookies: StreamProxyCookies;
-    preview?: { streamUrl: string; mime: string };
   } | null = null;
   private proxyTouchTimer: ReturnType<typeof setInterval> | null = null;
   // The failed proxy step's status read, which its session must outlive.
@@ -567,8 +552,7 @@ export class PlayerPipeline {
     const token = ++this.loadToken;
     const label = this.callbacks.playbackLabel(token);
     this.uaRetry = null;
-    this.loadSingleConnection = opts?.vodProxy
-      ? connectionPolicy(opts.proxyLimit ?? 0).singleConnection : opts?.singleConnection === true;
+    this.loadSingleConnection = opts?.singleConnection === true;
     // An early end's PLEX trial belongs to its reload, not to another channel.
     if (!opts?.reload) this.plexTrialRoute = '';
     if (!opts?.reload) this.lunaFellBack.clear();
@@ -606,7 +590,6 @@ export class PlayerPipeline {
     };
     if (teardown) {
       this.msePending = true;
-      if (opts?.direct && opts.vodProxy && !opts.vodProxy.direct) this.proxyStarting = token;
       log.info('Playback waiting for MSE teardown', 'event=playback.mse.teardown.wait',
         label, `owner=(${teardown.label})`);
       void teardown.promise.then(start, error => {
@@ -634,7 +617,7 @@ export class PlayerPipeline {
     if (!videoEl) return;
     // A proxy URL's token changes per play; the route belongs to the channel's URL.
     this.sourceRoute = streamRouteKey(route?.original ?? url);
-    const urlMime = opts?.vodProxy ? vodStreamMime(route?.original ?? url) : streamUrlMime(url);
+    const urlMime = streamUrlMime(url);
     const isTsUrl = urlMime === 'video/mp2t';
     const isFlvUrl = urlMime === 'video/x-flv';
     const isHlsUrl = urlMime === 'application/vnd.apple.mpegurl';
@@ -645,7 +628,7 @@ export class PlayerPipeline {
     // probe; only a cold ambiguous route pays the bounded classification cost.
     if (isWebOS()) {
       if (opts?.direct) {
-        const mime = opts.vodProxy && isTsUrl ? 'video/mp2t' : containerMime(route?.original ?? url);
+        const mime = containerMime(route?.original ?? url);
         log.info('Selected webOS native playback', 'event=playback.path.native',
           this.callbacks.playbackLabel(token),
           'reason=direct', '| webOS native VOD | MIME', mime || '(sniffed)');
@@ -851,10 +834,6 @@ export class PlayerPipeline {
     return this.proxyToken !== '';
   }
 
-  vodPreviewSource(): { streamUrl: string; mime: string } | undefined {
-    return this.proxySession?.preview;
-  }
-
   /**
    * The current load's step failed to start: try the next step its HTTP
    * headers setting allows. False when none is left, or time ran out.
@@ -974,10 +953,6 @@ export class PlayerPipeline {
     token: number,
     opts: PipelineLoadOptions | undefined,
   ): void {
-    if (opts?.direct && opts.vodProxy && !opts.vodProxy.direct) {
-      this.loadVodProxy(url, token, opts, opts.vodProxy);
-      return;
-    }
     const chain = this.chainFor(token);
     if (chain?.step === 'proxy') {
       this.loadThroughProxy(chain);
@@ -1159,8 +1134,6 @@ export class PlayerPipeline {
   }
 
   private closeProxy(): void {
-    this.unsubscribeProxy?.();
-    this.unsubscribeProxy = null;
     const proxyToken = this.proxyToken;
     const session = this.proxySession;
     this.proxyToken = '';
@@ -1217,12 +1190,12 @@ export class PlayerPipeline {
 
   // The service expires a session no request used for two minutes; a paused
   // or fully buffered player still holds it.
-  private startProxyTouch(token: number, vod = false): void {
+  private startProxyTouch(token: number): void {
     const proxyToken = this.proxyToken;
     this.proxyTouchTimer = setInterval(() => {
       void touchStreamProxy(proxyToken).then(status => {
-        if ((!status && !vod) || proxyToken !== this.proxyToken) return;
-        if (status?.alive) {
+        if (!status || proxyToken !== this.proxyToken) return;
+        if (status.alive) {
           this.noteProxyCookies(proxyToken, status.cookies);
           return;
         }
@@ -1238,64 +1211,6 @@ export class PlayerPipeline {
         if (token === this.loadToken) this.callbacks.onProxyExpired?.();
       });
     }, CONFIG.PLAYER.PROXY_TOUCH_INTERVAL);
-  }
-
-  checkVodProxy(): Promise<StreamProxyStatus | null> {
-    return touchStreamProxy(this.proxyToken);
-  }
-
-  private loadVodProxy(url: string, token: number, opts: PipelineLoadOptions, route: VodProxyRoute): void {
-    const video = this.videoEl!;
-    this.detachSource(video);
-    this.proxyStarting = token;
-    const mime = vodStreamMime(url);
-    const adaptive = mime === 'application/vnd.apple.mpegurl' || mime === 'application/dash+xml';
-    void openStreamProxy(serviceRequestUrl(url), withDefaultUserAgent({}), undefined, {
-      inspection: adaptive ? null : route.mode, connectionLimit: opts.proxyLimit ?? 0, adaptive,
-    }).then(result => {
-      if (this.proxyStarting === token) this.proxyStarting = -1;
-      if (token !== this.loadToken || video !== this.videoEl) {
-        if (result.ok) void closeStreamProxy(result.token);
-        return;
-      }
-      if (!result.ok) {
-        route.direct = true;
-        log.warn('Local proxy unavailable', 'event=playback.proxy.failed', this.callbacks.playbackLabel(token),
-          `reason=${result.reason}`, 'fallback=video');
-        this.loadSource(url, null, token, opts);
-        return;
-      }
-      this.proxyToken = result.token;
-      this.proxySession = {
-        label: this.callbacks.playbackLabel(token), cookies: {},
-        preview: adaptive ? { streamUrl: result.url, mime } : undefined,
-      };
-      this.startProxyTouch(token, true);
-      const label = this.callbacks.playbackLabel(token);
-      const inspection = adaptive ? null : route.mode;
-      log.info('VOD proxy opened', 'event=playback.proxy.opened', label, 'scope=vod',
-        `inspection=${inspection ?? 'none'}`, `adaptive=${+adaptive}`,
-        `serial=${+(!adaptive && connectionPolicy(opts.proxyLimit ?? 0).singleConnection)}`);
-      const current = () => this.loadToken === token && this.proxyToken === result.token;
-      const failed = (reason: string) => {
-        if (current()) log.warn('VOD inspection unavailable', 'event=vod.proxy.inspection', label,
-          `container=${inspection}`, 'outcome=failed', `reason=${reason}`);
-      };
-      let received = false;
-      try {
-        if (inspection) this.unsubscribeProxy = observeStreamProxy(result.token, update => {
-          if (!current()) return;
-          if (!received && (update.info || update.tracks)) {
-            received = true;
-            log.info('VOD inspection', 'event=vod.proxy.inspection', label, `container=${inspection}`,
-              'outcome=received', `metadata=${+!!update.info}`, `audio=${update.audioTracks?.length ?? 0}`,
-              `tracks=${update.tracks?.length ?? 0}`);
-          }
-          this.callbacks.onInspection?.(update);
-        }, failed);
-      } catch { failed('subscribe'); }
-      this.loadSource(result.url, null, token, opts, { step: 'proxy', original: url });
-    });
   }
 
   /**

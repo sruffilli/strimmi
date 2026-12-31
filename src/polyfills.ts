@@ -3,12 +3,12 @@
 // - String.prototype.padStart (Chrome 57): time, URL and settings formatting.
 // - Intl.PluralRules (Chrome 63): localized plural selection in src/i18n.
 // - scrollIntoView options (Chrome 61): nearest/start element scrolling.
-// - ResizeObserver (Chrome 64): bundled assjs subtitle layout.
+// - ResizeObserver (Chrome 64): layout observation fallback.
 // - AbortController (Chrome 66): app fetch cancellation and timeouts.
-// - Array.prototype.flatMap (Chrome 69): bundled assjs subtitle processing.
-// - Object.fromEntries (Chrome 73): bundled assjs subtitle processing.
-// - ParentNode.append (Chrome 54): bundled assjs subtitle rendering.
-// - Node.getRootNode (Chrome 54): bundled assjs subtitle rendering.
+// - Array.prototype.flatMap (Chrome 69): guarded array helper fallback.
+// - Object.fromEntries (Chrome 73): guarded object helper fallback.
+// - ParentNode.append (Chrome 54): guarded DOM insertion fallback.
+// - Node.getRootNode (Chrome 54): guarded DOM root lookup fallback.
 //
 // Imported first in both src/app.ts and src/workers/app-worker.ts so they
 // apply before any app or dependency code runs. Each install is guarded so

@@ -145,13 +145,13 @@ export const REGEX_RULES = [
 export const ALLOWLIST = [
   { name: 'AbortController', reason: 'polyfilled', note: 'src/polyfills.ts installs an AbortController and logical fetch cancellation on Chromium 53.' },
   { name: 'PluralRules', reason: 'polyfilled', note: 'src/polyfills.ts installs cardinal rules for the app locales on Chromium 53.' },
-  { name: 'ResizeObserver', reason: 'polyfilled', note: 'src/polyfills.ts observes window and video metadata changes for assjs on Chromium 53.' },
+  { name: 'ResizeObserver', reason: 'polyfilled', note: 'src/polyfills.ts observes window and video metadata changes on Chromium 53.' },
   { name: 'padStart', reason: 'polyfilled', note: 'src/polyfills.ts installs a guarded String.prototype.padStart.' },
   { name: 'values', reason: 'polyfilled', note: 'src/polyfills.ts installs a guarded Object.values.' },
   { name: 'entries', reason: 'polyfilled', note: 'src/polyfills.ts installs a guarded Object.entries.' },
   { name: 'getOwnPropertyDescriptors', reason: 'polyfilled', note: 'The esbuild banner installs this before generated helper aliases are captured.' },
-  { name: 'flatMap', reason: 'polyfilled', note: 'src/polyfills.ts installs a guarded Array.prototype.flatMap for assjs.' },
-  { name: 'fromEntries', reason: 'polyfilled', note: 'src/polyfills.ts installs a guarded Object.fromEntries for assjs.' },
+  { name: 'flatMap', reason: 'polyfilled', note: 'src/polyfills.ts installs a guarded Array.prototype.flatMap.' },
+  { name: 'fromEntries', reason: 'polyfilled', note: 'src/polyfills.ts installs a guarded Object.fromEntries.' },
   { name: 'focus preventScroll', reason: 'guarded', maxCount: 1, note: 'focusWithoutScroll in src/utils/dom.ts passes it only after detecting that the engine reads it.' },
 ];
 

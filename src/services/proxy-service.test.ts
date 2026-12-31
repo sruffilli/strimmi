@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CONFIG } from '../config';
-import { closeStreamProxy, openStreamProxy, touchStreamProxy, observeStreamProxy } from './proxy-service';
+import { closeStreamProxy, openStreamProxy, touchStreamProxy } from './proxy-service';
 
 const TOKEN = 'a'.repeat(32);
 const PROXIED = `http://127.0.0.1:1/p/${TOKEN}/http/host/a.m3u8`;
@@ -38,54 +38,6 @@ afterEach(() => {
 });
 
 describe('openStreamProxy over Luna', () => {
-  it('reports an inspection refusal only once and ignores cancellation', () => {
-    const bridge = installBridge();
-    const failure = vi.fn();
-    const off = observeStreamProxy(TOKEN, vi.fn(), failure);
-    bridge.calls[0].reply({ returnValue: false, errorText: 'private-error' });
-    bridge.calls[0].reply({ returnValue: false });
-    off();
-    const cancel = observeStreamProxy(TOKEN, vi.fn(), failure);
-    cancel();
-    bridge.calls[1].reply({ returnValue: false });
-    expect(failure.mock.calls).toEqual([['luna']]);
-  });
-
-  it('accepts inspection events only for the active subscription', async () => {
-    const bridge = installBridge();
-    const vod = { inspection: 'mkv', connectionLimit: 1, adaptive: false } as const;
-    const result = openStreamProxy('http://host/a.mkv', {}, undefined, vod);
-    expect(bridge.calls[0].payload.vod).toEqual(vod);
-    bridge.calls[0].reply({ returnValue: true, url: PROXIED, token: TOKEN });
-    await result;
-    const receive = vi.fn();
-    const off = observeStreamProxy(TOKEN, receive);
-    const call = bridge.calls[1];
-    expect(call.payload).toEqual({ token: TOKEN, subscribe: true });
-    const event = { returnValue: true, token: TOKEN, update: {
-      audioTracks: [{ language: 'l1', isDefault: true }],
-      tracks: [
-        { number: 2, name: 'Track 1', language: 'l1', isDefault: false, isForced: true, mp4Codec: 'tx3g',
-          tx3gStyle: { face: 1, size: 24, rgba: 0xffffffff } },
-        { number: 3, name: 'Track 2', language: 'l2', isDefault: false, isForced: false, mp4Codec: 'wvtt' },
-      ],
-      cues: [
-        { track: 2, offset: 10, start: 0, end: 2, text: 'Alpha',
-          styles: [{ from: 0, to: 5, face: 2, size: 24, rgba: 0xffffff80 }] },
-        { track: 3, offset: 20, start: 0, end: 2, text: 'Bravo', sttg: 'line:20%' },
-      ],
-    } };
-    call.reply({ ...event, token: 'old' });
-    call.reply(event);
-    const ass = { tracks: [
-      { number: 2, name: 'Track 1', language: 'l1', isDefault: false, isForced: false, assHeader: '[Script Info]' },
-    ] };
-    call.reply({ ...event, update: ass });
-    off();
-    call.reply(event);
-    expect(receive.mock.calls).toEqual([[event.update], [ass]]);
-  });
-
   it('opens a session with the URL and headers', async () => {
     const bridge = installBridge();
     const result = openStreamProxy('http://host/a.m3u8', { Referer: 'http://host/' });

@@ -5,7 +5,6 @@ import { fileURLToPath } from 'node:url';
 const ROOT = fileURLToPath(new URL('../', import.meta.url));
 
 const PACKAGES = [
-  ['assjs', 'MIT', 'LICENSE'],
   ['fflate', 'MIT', 'LICENSE'],
   ['iso-639-1', 'MIT', 'LICENSE'],
   ['iso-639-2', 'MIT', 'license'],
@@ -71,7 +70,6 @@ export function writeThirdPartyNotices({
     }
     // These upstream bundles embed code whose notices are maintained here.
     const reviewedVersion = {
-      assjs: '0.1.10',
       'qrcode-generator': '2.0.4',
     }[name];
     if (reviewedVersion && installed.version !== reviewedVersion) {

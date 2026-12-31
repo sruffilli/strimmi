@@ -12,10 +12,6 @@ import * as https from 'https';
 import * as net from 'net';
 import * as nodeUrl from 'url';
 import * as zlib from 'zlib';
-import { INSPECTION_PATH, type InspectionEvent, type ProxyOpenPayload, type VodProxyOptions } from '../shared/inspection';
-import { connectionPolicy } from '../shared/connection-policy';
-import { FileReads, type FileRead } from './file-reads';
-import { Observation, type Subscriber } from './observation';
 import { sanitizeHeaders } from '../fetch/manifest-fetch';
 import {
   httpUrl,
@@ -56,6 +52,11 @@ const PASSED_RESPONSE_HEADERS = [
 const MEDIA_PATH = /\.(?:ts|m4s|mp4|m4a|m4v|m4f|fmp4|cmf[av]|aac|mp3|ac3|ec3|webm|mkv|mov|flv)$/i;
 const MANIFEST_TYPE = /mpegurl|dash\+xml/i;
 const CORS_EXPOSE = 'Content-Length, Content-Range, Accept-Ranges, Content-Type';
+
+export interface ProxyOpenPayload {
+  url?: unknown;
+  headers?: unknown;
+}
 
 export interface ProxyOptions {
   /** 0 picks an ephemeral port. */
@@ -114,10 +115,6 @@ interface SessionStats {
 }
 
 interface Session {
-  adaptive: boolean;
-  requests?: (() => void)[];
-  fileReads?: FileReads;
-  observation?: Observation;
   token: string;
   /** The opened URL's proxy path, to tell the entry manifest's status from the rest. */
   entry: string;
@@ -144,7 +141,6 @@ interface OriginQueue {
 
 export interface StreamProxy {
   open(payload: ProxyOpenPayload, done: (result: ProxyOpenResult) => void): void;
-  subscribe(token: unknown, listener: Subscriber): (() => void) | null;
   close(token: unknown): boolean;
   /** Ends a session and reports what close() does, plus the cookies its jar did not keep. */
   closeWithStatus(token: unknown): ProxyCloseResult;
@@ -265,9 +261,6 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
     if (!hasOwn(sessions, token)) return false;
     const session = sessions[token];
     delete sessions[token];
-    session.fileReads?.stop();
-    session.requests?.slice().forEach(cancel => cancel());
-    session.observation?.stop();
     sessionTotal--;
     summary(session, reason);
     if (sessionTotal === 0) scheduleIdleClose();
@@ -371,17 +364,6 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
     session.lastUsed = Date.now();
     session.active++;
     const entry = path === session.entry;
-    const requests = session.requests;
-    const reads = entry ? session.fileReads : undefined;
-    let read: FileRead | undefined;
-    let closing = false;
-    let inspect: ((chunk: Buffer | null) => void) | null = null;
-    const cancel = (): void => {
-      if (finished) return;
-      session.stats.aborts++;
-      fail(503);
-    };
-    requests?.push(cancel);
     let finished = false;
     let upstream: http.ClientRequest | null = null;
     let headerTimer: ReturnType<typeof setTimeout> | null = null;
@@ -395,8 +377,6 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
     const done = (): void => {
       if (finished) return;
       finished = true;
-      inspect?.(null);
-      if (requests) requests.splice(requests.indexOf(cancel), 1);
       if (headerTimer) clearTimeout(headerTimer);
       if (bodyTimer) clearTimeout(bodyTimer);
       session.active--;
@@ -407,17 +387,11 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
       } else if (slot) {
         slot.cancelled = true;
       }
-      if (read && !closing) reads?.release(read);
     };
     const abortUpstream = (): void => {
       if (upstream) {
         const req2 = upstream;
         upstream = null;
-        if (reads && read && req2.socket && !req2.socket.destroyed) {
-          closing = true;
-          const active = read;
-          req2.socket.once('close', () => reads.release(active));
-        }
         req2.abort();
       }
     };
@@ -459,8 +433,7 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
       done();
     });
 
-    const manifestEntry = entry && session.adaptive;
-    const range = manifestEntry ? undefined : req.headers.range;
+    const range = req.headers.range;
     const hop = (url: nodeUrl.Url, redirects: number, carried: Record<string, string>, auth: string): void => {
       const secure = url.protocol === 'https:';
       const port = url.port ? Number(url.port) : secure ? 443 : 80;
@@ -473,14 +446,9 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
       if (cookie) headers.cookie = cookie;
       else delete headers.cookie;
       if (range || MEDIA_PATH.test(url.pathname || '')) headers['accept-encoding'] = 'identity';
-      if (manifestEntry) {
-        delete headers.range;
-        delete headers['if-range'];
-      } else {
-        if (range) headers.range = range;
-        const validator = req.headers['if-range'];
-        if (typeof validator === 'string' && validator) headers['if-range'] = validator;
-      }
+      if (range) headers.range = range;
+      const validator = req.headers['if-range'];
+      if (typeof validator === 'string' && validator) headers['if-range'] = validator;
       const accept = req.headers.accept;
       if (!hasOwn(headers, 'accept') && typeof accept === 'string' && accept) headers.accept = accept;
       const requestOptions = upstreamOptions(url, method, headers, auth, secure ? httpsAgent : httpAgent);
@@ -521,11 +489,7 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
             fail(502);
             return;
           }
-          if (reads) {
-            upRes.on('end', () => {
-              if (!finished && upstream === upReq) hop(next.url, redirects + 1, next.carried, next.auth);
-            });
-          } else hop(next.url, redirects + 1, next.carried, next.auth);
+          hop(next.url, redirects + 1, next.carried, next.auth);
           return;
         }
         if (headerTimer) clearTimeout(headerTimer);
@@ -555,7 +519,6 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
       const decoded = body !== upRes;
       if (decoded) delete passed['content-length'];
       const contentType = passed['content-type'] || '';
-      if (MANIFEST_TYPE.test(contentType)) reads?.manifest();
       upRes.on('aborted', () => {
         if (upstream === upReq) fail(502);
       });
@@ -579,15 +542,9 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
           return;
         }
         let flowing = true;
-        if (entry && !decoded && session.observation) {
-          try { inspect = session.observation.tap(status, passed); } catch { /* inspection is optional */ }
-        }
         const write = (chunk: Buffer): void => {
           session.stats.bytes += chunk.length;
           if (!res.write(chunk)) flowing = false;
-          if (inspect) {
-            try { inspect(chunk); } catch { inspect(null); inspect = null; }
-          }
         };
         head.forEach(write);
         if (ended) {
@@ -630,12 +587,7 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
         passThrough([], true);
         return;
       }
-      const complete = status === 206 && session.requests && !decoded
-        ? /^bytes 0-(\d+)\/(\d+)$/i.exec(passed['content-range'] || '') : null;
-      const total = complete ? Number(complete[2]) : 0;
-      const fullRange = complete && total <= PROXY_MANIFEST_MAX_BYTES && Number(complete[1]) + 1 === total
-        && (!passed['content-length'] || Number(passed['content-length']) === total);
-      if (status !== 200 && !fullRange) {
+      if (status !== 200) {
         passThrough([], false);
         return;
       }
@@ -666,12 +618,10 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
         stopListening();
         finishUpstream();
         if (kind === null) kind = sniffManifest(Buffer.concat(chunks, length), true);
-        if (!kind || (fullRange && length !== total)) {
+        if (!kind) {
           passThrough(chunks, true);
           return;
         }
-        if (entry && session.requests) session.adaptive = true;
-        reads?.manifest();
         let text = Buffer.concat(chunks, length).toString('utf8');
         if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
         const base = finalUrl.href || '';
@@ -711,10 +661,7 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
         hop(target0, 0, carried, auth);
       });
     };
-    if (reads) {
-      read = { range: method === 'HEAD' ? null : String(range || 'bytes=0-'), start, cancel };
-      reads.enqueue(read);
-    } else start();
+    start();
   }
 
   function readJson(req: http.IncomingMessage, done: (value: unknown) => void): void {
@@ -786,21 +733,7 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
           manifestStatus: status.manifestStatus, cookies: status.cookies });
         return;
       }
-      if (path === INSPECTION_PATH) {
-        const token = payload.token;
-        const off = api.subscribe(token, update => {
-          if (!update) { res.end(); return; }
-          const event: InspectionEvent = { returnValue: true, token: String(token), update };
-          if (!res.write(JSON.stringify(event) + '\n')) off?.();
-        });
-        if (!off) { reply(404, failure('missing', 'No inspection session')); return; }
-        cors['Content-Type'] = 'application/x-ndjson';
-        cors['Cache-Control'] = 'no-store';
-        res.writeHead(200, cors);
-        res.on('close', off);
-        return;
-      }
-      api.open({ url: payload.url, headers: payload.headers, vod: payload.vod }, (result) => {
+      api.open({ url: payload.url, headers: payload.headers }, (result) => {
         reply(result.returnValue ? 200 : 400, result);
       });
     });
@@ -814,7 +747,7 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
       return;
     }
     const path = req.url || '/';
-    if (options.control && (path === '/open' || path === '/close' || path === '/touch' || path === INSPECTION_PATH)) {
+    if (options.control && (path === '/open' || path === '/close' || path === '/touch')) {
       handleControl(req, res, path);
       return;
     }
@@ -898,14 +831,7 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
           done(failure('bad_url', 'URL cannot be proxied'));
           return;
         }
-        const vod = payload.vod && typeof payload.vod === 'object' ? payload.vod as Partial<VodProxyOptions> : null;
-        const mode = vod?.inspection;
         sessions[token] = {
-          adaptive: vod?.adaptive === true,
-          requests: vod ? [] : undefined,
-          fileReads: vod && !vod.adaptive && connectionPolicy(vod.connectionLimit || 0).singleConnection
-            ? new FileReads() : undefined,
-          observation: mode === 'mkv' || mode === 'mp4' || mode === 'webm' ? new Observation(mode) : undefined,
           token: token,
           entry: url.slice(('http://127.0.0.1:' + String(boundPort)).length),
           origin: origin(target),
@@ -922,10 +848,6 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
         setBusy(true);
         done({ returnValue: true, url: url, token: token });
       });
-    },
-    subscribe(token, listener) {
-      if (typeof token !== 'string' || !hasOwn(sessions, token)) return null;
-      return sessions[token].observation?.subscribe(listener) || null;
     },
     close(token) {
       return typeof token === 'string' && removeSession(token, 'closed');

@@ -147,8 +147,7 @@ build constant; `scripts/sync-version.mjs` runs on `npm version`.
   `ReminderService` stores reminders, schedules an Activity Manager callback
   per reminder, and resolves a launch param back to a channel. Xtream access
   goes through `createXtreamClient` and the IndexedDB-backed `xtream-catalog`
-  cache; `media-probe`, `hls-subtitles`, `vod-subtitles`, and
-  `ass-subtitles` back the stream-info readout and subtitle rendering.
+  cache; `hls-subtitles` and `dash-subtitles` back live subtitle rendering.
 - **Navigation** (`src/navigation/`) — `SpatialNav` does geometric D-pad
   focus among `[data-focusable]` elements (grouped by
   `[data-nav-container]`); `KeyHandler` also wires pointer/Magic Remote and

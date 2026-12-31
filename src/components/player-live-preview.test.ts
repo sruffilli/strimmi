@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock, type MockInstance } from 'vitest';
-import type { Channel, VodPlayback } from '../types';
+import type { Channel } from '../types';
 
 const { pipeline, tracks, osd, playlist, health } = vi.hoisted(() => ({
   pipeline: {
@@ -63,9 +63,6 @@ vi.mock('../services/storage-service', () => ({
     getAspectRatio: vi.fn(() => 'auto'),
   },
 }));
-vi.mock('../services/media-probe', () => ({
-  probeMedia: vi.fn().mockResolvedValue(null),
-}));
 vi.mock('./toast', () => ({ showToast: vi.fn() }));
 
 import { Player } from './player';
@@ -86,10 +83,6 @@ const channels: Channel[] = [1, 2].map((index) => ({
   catchupDays: 7,
 }));
 const catchup = { start: 1_000_000, end: 1_000_120, title: 'Program 1', description: '', icon: '' };
-const vod: VodPlayback = {
-  url: 'http://host/movie', title: 'Movie 1', poster: '', accountId: 'a1',
-  itemId: 'm1', kind: 'vod', subtitles: [], resumeSecs: 0, onBack: () => {},
-};
 
 let player: Player;
 let video: HTMLVideoElement;
@@ -184,10 +177,6 @@ describe('Player live preview', () => {
     expect(player.getLivePlaybackSnapshot()).toBeNull();
     player.play(1);
     expect(player.getLivePlaybackSnapshot()?.channel).toBe(channels[1]);
-    player.playVod(vod);
-    expect(player.getLivePlaybackSnapshot()).toBeNull();
-    expect(player.isInLivePreview()).toBe(false);
-    player.play(0);
     player.stop();
     expect(player.getLivePlaybackSnapshot()).toBeNull();
     expect(player.isInLivePreview()).toBe(false);
@@ -549,21 +538,6 @@ describe('Player live preview', () => {
     expect(fresh.volume).toBe(0.25);
     expect(player.getLivePlaybackSnapshot()?.status).toBe('loading');
     expect(osd.show).not.toHaveBeenCalled();
-  });
-
-  it('does not inherit VOD volume changes into the next live session', () => {
-    player.play(0);
-    player.enterLivePreview();
-    video.volume = 0.4;
-    player.togglePreviewMute();
-    player.playVod(vod);
-    expect(video.muted).toBe(false);
-    video.volume = 0.9;
-    emit('volumechange');
-    player.stop();
-    player.play(1);
-    expect(video.muted).toBe(false);
-    expect(video.volume).toBe(0.4);
   });
 
   it('reports loading, playing, buffering, paused and reconnecting from actual events', () => {

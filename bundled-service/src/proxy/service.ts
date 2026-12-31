@@ -6,10 +6,9 @@
  */
 
 import { appMethod, type AppMsg, type LunaRegistry } from '../luna-reply';
-import { createStreamProxy, type ProxyOpenResult, type StreamProxy } from './server';
+import { createStreamProxy, type ProxyOpenPayload, type ProxyOpenResult, type StreamProxy } from './server';
 import { createKeepAlive, type ActivityManagerLike } from '../keep-alive';
 import { createLogger } from '../logger';
-import { INSPECTION_METHOD, type InspectionEvent, type ProxyOpenPayload } from '../shared/inspection';
 
 const log = createLogger('proxy');
 const ACTIVITY = 'proxyKeepAlive';
@@ -18,8 +17,7 @@ interface LunaService extends LunaRegistry<ProxyLunaMsg> {
   activityManager?: ActivityManagerLike;
 }
 
-export type ProxyLunaMsg = AppMsg<ProxyOpenPayload & { token?: unknown }>
-  & { isSubscription?: boolean; unsubscribeInspection?: () => void };
+export type ProxyLunaMsg = AppMsg<ProxyOpenPayload & { token?: unknown }>;
 
 export function registerProxyService(service: LunaService, appId: string, proxy?: StreamProxy): StreamProxy {
   const keepAlive = createKeepAlive(() => service.activityManager, ACTIVITY, log);
@@ -37,17 +35,6 @@ export function registerProxyService(service: LunaService, appId: string, proxy?
       respond(result);
     });
   });
-
-  appMethod(service, appId, INSPECTION_METHOD, log, (payload, respond, message: ProxyLunaMsg) => {
-    const token = payload.token;
-    const off = message.isSubscription && typeof token === 'string' && streamProxy.subscribe(token, update => {
-      if (!update) { delete message.unsubscribeInspection; return; }
-      const event: InspectionEvent = { returnValue: true, token, update };
-      message.respond(event);
-    });
-    if (off) message.unsubscribeInspection = off;
-    respond({ returnValue: !!off, subscribed: !!off });
-  }, (message: ProxyLunaMsg) => message.unsubscribeInspection?.());
 
   appMethod(service, appId, 'touchProxy', log, (payload, respond) => {
     const status = streamProxy.touch(payload.token);

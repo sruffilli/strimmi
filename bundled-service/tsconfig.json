@@ -16,6 +16,14 @@
     // src/shared links to the top-level shared/; compile it as if it lived here.
     "preserveSymlinks": true
   },
-  "include": ["src/**/*.ts"],
+  "include": [
+    "src/*.ts",
+    "src/aspect/**/*.ts",
+    "src/fetch/**/*.ts",
+    "src/lan/**/*.ts",
+    "src/proxy/**/*.ts",
+    "src/reminder/**/*.ts",
+    "src/setup/**/*.ts"
+  ],
   "exclude": ["src/**/*.test.ts", "src/phone-page"]
 }

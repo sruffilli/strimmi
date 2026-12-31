@@ -1,5 +1,4 @@
 import type { FetchPrefixVerdict } from './fetch-helper';
-import type { InspectionMode } from '../../shared/inspection';
 
 // A stream URL's file extension, lowercased (empty if none).
 export function extFromUrl(url: string): string {
@@ -210,13 +209,4 @@ export function sniffStreamContentType(contentType: string, prefix: Uint8Array):
   return isMpdText(new TextDecoder().decode(prefix.slice(0, 512)))
     ? 'application/dash+xml'
     : type;
-}
-
-export function vodInspectionMode(url: string): InspectionMode | null {
-  switch (extFromUrl(url)) {
-    case 'mp4': case 'm4v': case 'mov': return 'mp4';
-    case 'webm': return 'webm';
-    case 'mkv': return 'mkv';
-    default: return null;
-  }
 }

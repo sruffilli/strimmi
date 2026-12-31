@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
-import type { Channel, VodPlayback } from '../types';
+import type { Channel } from '../types';
 import type { AspectRatio } from '../services/aspect-ratio';
 import type { LunaRequestOptions } from '../services/luna';
 
@@ -71,7 +71,6 @@ vi.mock('../services/luna', () => ({
     return { cancel: () => {} };
   }),
 }));
-vi.mock('../services/media-probe', () => ({ probeMedia: vi.fn().mockResolvedValue(null) }));
 vi.mock('./toast', () => ({ showToast: vi.fn() }));
 
 import { Player } from './player';
@@ -85,14 +84,6 @@ const channels: Channel[] = [1, 2].map((index) => ({
   url: `http://host/ch${index}`, extras: null, playlistIds: [],
   catchup: '', catchupSource: '', catchupDays: 0,
 }));
-const movie: VodPlayback = {
-  url: 'http://host/movie', title: 'Movie 1', poster: '', accountId: 'a1',
-  itemId: 'm1', kind: 'vod', subtitles: [], resumeSecs: 0, onBack: () => {},
-};
-const episode = (itemId: string): VodPlayback => ({
-  ...movie, url: `http://host/${itemId}`, title: itemId, itemId, kind: 'episode',
-  watchlistOwner: { kind: 'series', itemId: 's1' },
-});
 
 let player: Player;
 let layout: Mock<() => void>;
@@ -220,24 +211,6 @@ describe('Player aspect ratio on webOS', () => {
     (player as unknown as { reloadCurrentStream(): void }).reloadCurrentStream();
     expect(vi.mocked(StorageService.getAspectRatio).mock.calls.length).toBe(reads);
     expect(written()).toEqual(['allDirZoom']);
-  });
-
-  it('restores a movie by its own key', () => {
-    saved['vod:a1:vod:m1'] = '4x3';
-    player.playVod(movie);
-    expect(player.getAspectRatio()).toBe('4x3');
-    expect(written()).toEqual(['4x3']);
-  });
-
-  it('shares one choice across the episodes of a series', () => {
-    player.playVod(episode('e1'));
-    player.setAspectRatio('zoom');
-    expect(saved).toEqual({ 'vod:a1:series:s1': 'zoom' });
-
-    player.playVod(movie);
-    expect(player.getAspectRatio()).toBe('auto');
-    player.playVod(episode('e2'));
-    expect(player.getAspectRatio()).toBe('zoom');
   });
 
   describe('on the videooutput route', () => {
