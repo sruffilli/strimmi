@@ -24,24 +24,18 @@ if [ ! -d node_modules ]; then
   npm install
 fi
 
-# Lint (webOS 4 / Chromium 53 compat gate), then build (type-check + bundle)
-info "Linting (webOS 4 / Chromium 53 compat gate)..."
+# Lint (webOS 24+ / Chromium 108), then build (type-check + bundle)
+info "Linting (webOS 24+ / Chromium 108)..."
 npm run lint
 
 info "Building app (type-check + esbuild bundle)..."
 npm run build
 
-# Compile the bundled service (TypeScript -> Node CommonJS)
+# Compile the bundled service (TypeScript -> Node CommonJS) and smoke-test it
+# on the minimum webOS 24 runtime (Node.js 16.19.1).
 info "Building service..."
 npm run service:build
-# Node.js 0.12.2 ships only as x64, so Apple Silicon needs Rosetta; without
-# it, leave the smoke to CI rather than block packaging.
-if [ "$(uname -sm)" = "Darwin arm64" ] && ! arch -x86_64 /usr/bin/true 2>/dev/null; then
-  warn "Rosetta is not installed; skipping the Node.js 0.12.2 service smoke (CI runs it)."
-  warn "Install it with: softwareupdate --install-rosetta --agree-to-license"
-else
-  node scripts/run-service-smoke.mjs
-fi
+node scripts/run-service-smoke.mjs
 
 # Package IPK (--no-minify since esbuild already minifies)
 info "Packaging IPK..."

@@ -4,8 +4,6 @@ import { CONFIRMATION, confirmationShown, openTab, type Screen } from './shared'
 
 const PIN = '1234';
 
-const parentalShown = (page: Page) => page.locator('#view-parental-controls').isVisible();
-
 // Creates the PIN on the first opening, so the manager shows.
 async function openParental(page: Page): Promise<void> {
   await openTab(page, 'settings');
@@ -45,35 +43,6 @@ export const parentalScreens: Screen[] = [
     },
   },
   {
-    name: 'Parental controls account menu',
-    scope: 'parental.account_menu',
-    root: '#view-parental-controls .parental-account-slot',
-    focusables: '.account-menu-item',
-    columns: [],
-    tags: [],
-    cross: [],
-    async seed(page) {
-      await page.addInitScript(() => {
-        const playlists = JSON.parse(localStorage.getItem('iptv_playlists') ?? '[]') as unknown[];
-        playlists.push({ id: 'x2', name: 'Y Account', url: 'http://host.example.com:8080',
-          source: 'xtream', xtream: { username: 'v', password: 'q' } });
-        playlists.push({ id: 'x3', name: 'Z Account', url: 'http://host.example.com:8080',
-          source: 'xtream', xtream: { username: 'w', password: 'r' } });
-        localStorage.setItem('iptv_playlists', JSON.stringify(playlists));
-      });
-    },
-    // Left closes the menu, as Back does.
-    closedBy: {
-      keys: ['left'],
-      closed: async (page) => await page.locator('#view-parental-controls .account-menu').count() === 0,
-    },
-    async open(page) {
-      if (!await parentalShown(page)) await openParental(page);
-      await page.locator('#view-parental-controls .parental-account-slot .account-avatar').click();
-      await expect(page.locator('#view-parental-controls .account-menu .account-menu-item.focused')).toHaveCount(1);
-    },
-  },
-  {
     ...CONFIRMATION,
     name: 'Parental controls confirmation',
     scope: 'prompt.parental',
@@ -108,10 +77,13 @@ export const parentalScreens: Screen[] = [
     tags: [],
     cross: [],
     followScroll: true,
+    async seed(page) {
+      const playlist = channelPlaylist(6, { group: (i) => (i === 1 ? 'Adult' : 'Alpha') });
+      await page.route('**/get.php*', (r) => r.fulfill({ status: 200, contentType: 'application/x-mpegurl', body: playlist }));
+    },
     async open(page) {
       await openParental(page);
-      await page.locator('#view-parental-controls [data-parental-ai]').click();
-      await page.locator('.confirmation-prompt [data-confirm-action="confirm"]').click();
+      await page.locator('#view-parental-controls [data-parental-suggest]').click();
       await page.mouse.move(1, 1);
       await expect(page.locator('.suggestion-review .focused')).toHaveCount(1);
     },

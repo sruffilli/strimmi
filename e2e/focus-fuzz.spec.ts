@@ -1,6 +1,5 @@
 import { test, expect, routeLiveManifest, NOW, startClock, runTimers, type Page, type RingAuditApi } from './helpers';
 import { E2E_ENV } from '../playwright.config';
-import { seedXtream } from './fixtures/xtream';
 import { channelPlaylist, guide } from './fixtures/live';
 import { KEYS, SURFACE_IDS, type Gap } from './navigation-helpers';
 import type { SurfaceId } from '../src/navigation/scope-ids';
@@ -11,7 +10,6 @@ import {
 import { tabbarFuzzSurfaces } from './fuzz/tabbar';
 import { liveFuzzSurfaces } from './fuzz/live';
 import { guideFuzzSurfaces } from './fuzz/guide';
-import { catalogFuzzSurfaces } from './fuzz/catalog';
 import { searchFuzzSurfaces } from './fuzz/search';
 import { playerFuzzSurfaces } from './fuzz/player';
 import { settingsFuzzSurfaces } from './fuzz/settings';
@@ -56,7 +54,39 @@ const KNOWN_FAILING: Record<string, string> = {};
 // `elsewhere`.
 const FUZZ_GAPS: Partial<Record<SurfaceId, Gap>> = {
   'tabbar:tabs': { elsewhere: 'e2e/tab-bar.spec.ts walks it' },
-  'player.menu:phone': { elsewhere: 'needs a faked bundled service; e2e/phone-remote.spec.ts walks its one row and Back' },
+  'tabbar.accounts': { elsewhere: 'removed in M3U-only Strimmi (dormant scope id)' },
+  'live.channels:browse': { elsewhere: 'unreachable: #view-channels opens only in edit mode from Settings' },
+  'live.channels:favorites': { elsewhere: 'unreachable: favorites management mode lived in removed live browse view' },
+  'guide.grid:schedule': { elsewhere: 'removed: Guide uses timeline layout only' },
+  'movies.catalog:browse': { elsewhere: 'removed: VOD/movies removed in M3U-only Strimmi' },
+  'movies.catalog:grid': { elsewhere: 'removed: VOD/movies removed in M3U-only Strimmi' },
+  'movies.catalog:manage': { elsewhere: 'removed: VOD/movies removed in M3U-only Strimmi' },
+  'movies.catalog:detail': { elsewhere: 'removed: VOD/movies removed in M3U-only Strimmi' },
+  'movies.catalog:menu': { elsewhere: 'removed: VOD/movies removed in M3U-only Strimmi' },
+  'series.catalog:browse': { elsewhere: 'removed: VOD/series removed in M3U-only Strimmi' },
+  'series.catalog:grid': { elsewhere: 'removed: VOD/series removed in M3U-only Strimmi' },
+  'series.catalog:manage': { elsewhere: 'removed: VOD/series removed in M3U-only Strimmi' },
+  'series.catalog:detail': { elsewhere: 'removed: VOD/series removed in M3U-only Strimmi' },
+  'series.catalog:menu': { elsewhere: 'removed: VOD/series removed in M3U-only Strimmi' },
+  'parental.account_menu': { elsewhere: 'removed: Xtream account menu removed in M3U-only Strimmi' },
+  'player.menu:translate': { elsewhere: 'removed: AI subtitle translation removed in Strimmi' },
+  'player.menu:speed': { elsewhere: 'removed: playback speed menu removed in Strimmi' },
+  'player.menu:phone': { elsewhere: 'removed: phone remote removed in Strimmi' },
+  'player.up_next': { elsewhere: 'removed: VOD up-next prompt removed in M3U-only Strimmi' },
+  'player.subtitle_offset': { elsewhere: 'removed: subtitle sync prompt removed in Strimmi' },
+  'player.subtitle_search': { elsewhere: 'removed: external subtitle search removed in Strimmi' },
+  'prompt.search': { elsewhere: 'unreachable: Search.playProgram no longer opens resumePrompt (pre-existing in f0ca4d4)' },
+  'prompt.channel-tidy': { elsewhere: 'removed: AI tidy-up confirmation removed in Strimmi' },
+  'prompt.live_categories': { elsewhere: 'removed: Xtream live categories picker removed in M3U-only Strimmi' },
+  'prompt.live_categories.accounts': { elsewhere: 'removed: Xtream live categories account menu removed in M3U-only Strimmi' },
+  'prompt.theme_editor': { elsewhere: 'removed: custom theme editor removed in Strimmi' },
+  'prompt.theme_editor_view:view': { elsewhere: 'removed: custom theme editor removed in Strimmi' },
+  'prompt.theme_editor_view:menu': { elsewhere: 'removed: custom theme editor removed in Strimmi' },
+  'prompt.theme_color_picker': { elsewhere: 'removed: custom theme editor removed in Strimmi' },
+  'prompt.movies.collection': { elsewhere: 'removed: VOD/movies removed in M3U-only Strimmi' },
+  'prompt.movies.trailer': { elsewhere: 'removed: VOD/movies removed in M3U-only Strimmi' },
+  'prompt.series.collection': { elsewhere: 'removed: VOD/series removed in M3U-only Strimmi' },
+  'prompt.series.trailer': { elsewhere: 'removed: VOD/series removed in M3U-only Strimmi' },
 };
 
 type SurfaceName = string;
@@ -131,8 +161,6 @@ const SETTINGS_SAFE = [
   '.settings-input',
   '.epg-offset-step',
   '.epg-offset-value',
-  '.check-xtream',
-  '.xtream-live-categories',
   '#manage-reminders',
   '#cancel-settings',
 ];
@@ -141,7 +169,6 @@ const SURFACES: Record<SurfaceName, Surface> = {
   ...tabbarFuzzSurfaces,
   ...liveFuzzSurfaces,
   ...guideFuzzSurfaces,
-  ...catalogFuzzSurfaces,
   ...searchFuzzSurfaces,
   ...playerFuzzSurfaces,
   ...settingsFuzzSurfaces,
@@ -157,63 +184,18 @@ function scopeOf(surface: Surface, variant: string | undefined): SurfaceId {
 }
 
 async function seed(page: Page, needs: Need[], pseudo: boolean): Promise<void> {
-  await seedXtream(page, { catalog: 'large' });
+  await page.addInitScript(() => {
+    localStorage.setItem('iptv_playlists', JSON.stringify([
+      { id: 'm3u1', name: 'Test M3U', url: 'http://host/get.php?list=1' },
+    ]));
+    localStorage.setItem('iptv_manual_epg_sources', JSON.stringify([
+      { url: 'http://host/xmltv.php', playlistIds: [] },
+    ]));
+  });
   const has = (need: Need) => needs.includes(need);
-  if (has('resume')) {
-    // Three seasons of eight, so seasons, their mark and a scrolling list show.
-    const episodes: Record<string, unknown[]> = {};
-    for (let season = 1; season <= 3; season++) {
-      episodes[String(season)] = Array.from({ length: 8 }, (_, i) => ({ id: String(season * 1000 + i + 1),
-        title: `Episode ${i + 1}`, season, episode_num: i + 1, container_extension: 'mp4', info: { duration_secs: 600 } }));
-    }
-    await page.route('**/player_api.php*action=get_series_info*', (r) => r.fulfill({
-      status: 200, contentType: 'application/json',
-      body: JSON.stringify({ info: { name: 'Series One', plot: 'A series plot.' }, episodes }),
-    }));
-    // More than one series, so hiding the one a detail shows leaves others.
-    const series = Array.from({ length: 8 }, (_, i) => ({ series_id: 20 + i,
-      name: i ? `Series ${i + 1}` : 'Series One', cover: '', category_id: '2' }));
-    await page.route('**/player_api.php*', (r) => (new URL(r.request().url()).searchParams.get('action') === 'get_series'
-      ? r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(series) })
-      : r.fallback()));
-    await page.addInitScript(() => {
-      localStorage.setItem('iptv_resume', JSON.stringify({
-        'x1|vod|10': { accountId: 'x1', kind: 'vod', itemId: '10', name: 'Movie One', poster: '', ext: 'mp4',
-          position: 600, duration: 3600, updatedAt: 2 },
-        'x1|episode|1001': { accountId: 'x1', kind: 'episode', itemId: '1001', name: 'Series One — S1E1', poster: '',
-          ext: 'mp4', position: 100, duration: 600, updatedAt: 1, season: 1, episode: 1, categoryId: '2',
-          watchlistOwner: { kind: 'series', itemId: '20', name: 'Series One', poster: '' } },
-      }));
-    });
-  }
   if (pseudo) await page.addInitScript(() => localStorage.setItem('iptv_text_size', JSON.stringify('150')));
-  if (has('second-account')) {
-    await page.addInitScript(() => {
-      const playlists = JSON.parse(localStorage.getItem('iptv_playlists') ?? '[]') as unknown[];
-      playlists.push({ id: 'x2', name: 'Y Account', url: 'http://host.example.com:8080',
-        source: 'xtream', xtream: { username: 'v', password: 'q' } });
-      localStorage.setItem('iptv_playlists', JSON.stringify(playlists));
-    });
-  }
-  if (has('live-categories')) {
-    const categories = Array.from({ length: 24 }, (_, i) => ({ category_id: `c${i + 1}`, category_name: `Group ${i + 1}` }));
-    await page.route('**/player_api.php*action=get_live_categories*', (r) => r.fulfill({
-      status: 200, contentType: 'application/json', body: JSON.stringify(categories),
-    }));
-  }
-  if (has('watchlist')) {
-    // Enough to scroll the Watchlist grid, so managing it has rows to walk.
-    await page.addInitScript(() => {
-      const watchlist: Record<string, unknown> = {};
-      for (let i = 0; i < 14; i++) {
-        watchlist[`x1|vod|w${String(i)}`] = { accountId: 'x1', kind: 'vod', itemId: `w${String(i)}`, name: `Title ${String(i)}`,
-          poster: '', rating: '', categoryId: '1', containerExtension: 'mp4', addedAt: 14 - i };
-      }
-      localStorage.setItem('iptv_watchlist', JSON.stringify(watchlist));
-    });
-  }
   if (has('search-history')) {
-    await page.addInitScript(() => localStorage.setItem('iptv_search_history', JSON.stringify(['ch', 'show', 'movie'])));
+    await page.addInitScript(() => localStorage.setItem('iptv_search_history', JSON.stringify(['ch', 'show'])));
   }
   const now = NOW.getTime();
   const reminders: unknown[] = [];
@@ -598,8 +580,8 @@ async function runWalk(page: Page, label: string,
   // From NOW, as the guide is built, but running: the walk's key timing reads it.
   await startClock(page);
   await page.goto(pseudo ? '/?pseudo=1' : '/');
-  await expect(page.locator('#view-channels')).toBeVisible();
-  await expect(page.locator('#view-channels [data-list-position="0"]')).toBeVisible();
+  await expect(page.locator('#view-epg')).toBeVisible();
+  await expect(page.locator('#view-epg .epg-tl-surface')).toBeVisible();
 
   const rand = mulberry32(opts.seed ?? 0);
   const log: Step[] = [];

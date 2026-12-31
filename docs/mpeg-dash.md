@@ -25,7 +25,7 @@ The [Shaka support matrix](https://github.com/shaka-project/shaka-player/blob/ma
 lists webOS generically: community-supported, expected to work, but untested by
 the Shaka team. It gives **no numeric minimum or per-generation certification**.
 
-| DRM | Shaka's declared webOS support | [LG's MSE/EME capabilities, webOS 4.x–26](https://webostv.developer.lge.com/develop/specifications/streaming-protocol-drm) |
+| DRM | Shaka's declared webOS support | [LG's MSE/EME capabilities, webOS 24–26](https://webostv.developer.lge.com/develop/specifications/streaming-protocol-drm) |
 |---|---|---|
 | Widevine Modular | Expected; community-supported | Documented |
 | PlayReady | Expected; community-supported | Documented |
@@ -38,21 +38,15 @@ when the device does not explicitly report encryption-scheme support.
 
 | webOS | Chromium | LG EME revision | Shaka CBCS fallback |
 |---|---:|---|---|
-| 4.x (4.0/4.5) | 53 | 2015 draft | Not assumed |
-| 5.x | 68 | 2017 recommendation | Not assumed |
-| 6.x | 79 | 2017 recommendation | Assumed |
-| 22 | 87 | 2017 recommendation | Assumed |
-| 23 | 94 | 2017 recommendation | Assumed |
 | 24 | 108 | 2017 recommendation | Assumed |
 | 25 | 120 | 2017 recommendation | Assumed |
 | 26 | 132 | 2017 recommendation | Assumed |
 
 For all three DRM systems, Shaka's [encryption-scheme fallback](https://github.com/shaka-project/shaka-player/blob/main/lib/polyfill/encryption_scheme_utils.js)
-assumes `cenc`, adding `cbcs` on webOS 6+. These are compatibility heuristics,
+assumes `cenc` and `cbcs` on webOS 24+. These are compatibility heuristics,
 not proof that a device can play a given codec, encryption scheme or license policy.
 
-Use the standard ES5 `shaka-player.dash.js` [build](https://github.com/shaka-project/shaka-player/blob/main/build/all.py),
-not the separate `dash-es2021` build, for this app's Chromium 53 floor.
+Strimmi bundles `shaka-player` `5.4.0+` using `shaka-player.dash.js`.
 
 ## Detection
 
@@ -340,11 +334,11 @@ Automated coverage includes:
 - native source construction for URL, cached and sniffed routes;
 - raw WebVTT rendering and native subtitle routing;
 - DVR sliding-window boundaries;
-- the Shaka adapter and Widevine/ClearKey configuration in Chromium and Chromium-53
-  simulation, including channel headers on the MPD but not the license;
+- the Shaka adapter and Widevine/ClearKey configuration in Chromium, including
+  channel headers on the MPD but not the license;
 - production webOS routing between native PlayReady and Shaka Widevine/ClearKey; and
-- real Shaka ClearKey license networking and browser EME session lifecycle in both
-  browser projects, not desktop media decoding. Widevine tests use a stub.
+- real Shaka ClearKey license networking and browser EME session lifecycle in the
+  `chromium` Playwright project, not desktop media decoding. Widevine tests use a stub.
 
 Native decode, extensionless detection, multiple audio AdaptationSets, raw
 WebVTT, `stpp`, `wvtt`, dynamic MPDs and DVR were tested on webOS TV 10.3.1.

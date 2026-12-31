@@ -21,14 +21,6 @@ async function enterParental(page: Page): Promise<void> {
   await waitShown(page, '#view-parental-controls');
 }
 
-async function enterParentalAccounts(page: Page): Promise<void> {
-  if (!await page.locator('#view-parental-controls').isVisible()) await enterParental(page);
-  // Only the rules tab shows the avatar.
-  const avatar = '#view-parental-controls .parental-account-slot .account-avatar';
-  if (!await page.locator(avatar).isVisible()) await clickAt(page, '[data-parental-tab="rules"]', 1000);
-  if (await clickAt(page, avatar)) await waitShown(page, '#view-parental-controls .account-menu');
-}
-
 async function enterParentalPin(page: Page): Promise<void> {
   if (!await openSettings(page, 'general')) return;
   // The first time creates the PIN, so the prompt from then on verifies it.
@@ -43,7 +35,6 @@ async function enterParentalPin(page: Page): Promise<void> {
 const VIEW = '#view-parental-controls';
 const PROMPT = '.confirmation-prompt:not(.hidden)';
 const REVIEW = '.suggestion-review:not(.hidden)';
-const AI_ROW = `${VIEW} [data-parental-ai]`;
 const SUGGEST_ROW = `${VIEW} [data-parental-suggest]`;
 
 async function showParental(page: Page): Promise<boolean> {
@@ -52,31 +43,22 @@ async function showParental(page: Page): Promise<boolean> {
   return page.locator(VIEW).isVisible();
 }
 
-// Remove all locks sits on the options tab; Find with AI on the rules tab.
 async function showOnTab(page: Page, tab: 'rules' | 'options', selector: string): Promise<boolean> {
   if (await waitShown(page, selector, 1000)) return true;
   await clickAt(page, `${VIEW} [data-parental-tab="${tab}"]`, 1000);
   return waitShown(page, selector);
 }
 
-async function enterParentalPrompt(page: Page, variant: string | undefined): Promise<void> {
+async function enterParentalPrompt(page: Page): Promise<void> {
   if (!await showParental(page)) return;
-  const [tab, action] = variant === 'ai'
-    ? ['rules', AI_ROW] as const
-    : ['options', `${VIEW} [data-parental-remove-all]`] as const;
-  if (await showOnTab(page, tab, action) && await clickAt(page, action)) await waitShown(page, PROMPT);
+  const action = `${VIEW} [data-parental-remove-all]`;
+  if (await showOnTab(page, 'options', action) && await clickAt(page, action)) await waitShown(page, PROMPT);
 }
 
-// Reopens pending suggestions from their row; with none left, asks the AI
-// again, whose finished run opens the review by itself.
 async function enterParentalReview(page: Page): Promise<void> {
   if (await page.locator(REVIEW).isVisible() || !await showParental(page)) return;
-  if (!await showOnTab(page, 'rules', `${SUGGEST_ROW}, ${AI_ROW}`)) return;
-  if (await page.locator(SUGGEST_ROW).isVisible()) {
-    await clickAt(page, SUGGEST_ROW);
-  } else if (!await page.locator(`${VIEW} .parental-ai-row.is-busy`).isVisible()) {
-    if (!await clickAt(page, AI_ROW) || !await clickAt(page, `${PROMPT} ${CONFIRM}`)) return;
-  }
+  if (!await showOnTab(page, 'rules', SUGGEST_ROW)) return;
+  await clickAt(page, SUGGEST_ROW);
   await waitShown(page, REVIEW, 10_000);
 }
 
@@ -84,15 +66,10 @@ export const parentalFuzzSurfaces: Record<string, Surface> = {
   'parental': {
     scope: 'view.parental-controls',
     shows: '#view-parental-controls',
-    from: TAB_BAR, needs: ['second-account'], enter: enterParental,
+    from: TAB_BAR, needs: [], enter: enterParental,
     // Changing the PIN or switching the controls off ends the family.
     avoid: PARENTAL_AVOID,
     keys: ['Red', 'Green', 'Blue'],
-  },
-  'parental-accounts': {
-    scope: 'parental.account_menu',
-    shows: '#view-parental-controls .account-menu',
-    from: `#view-parental-controls, ${TAB_BAR}`, needs: ['second-account'], enter: enterParentalAccounts, avoid: PARENTAL_AVOID,
   },
   'parental-pin': {
     scope: 'prompt.parental_pin',
@@ -107,25 +84,20 @@ export const parentalFuzzSurfaces: Record<string, Surface> = {
     from: `${VIEW}, ${TAB_BAR}`,
     needs: [],
     enter: enterParentalPrompt,
-    variants: ['remove-all', 'ai'],
     avoid: [CONFIRM, ...PARENTAL_AVOID],
   },
   'parental-review': {
     scope: 'prompt.parental-review',
     shows: REVIEW,
     from: `${VIEW}, ${TAB_BAR}`,
-    // Two dozen Live groups, so the list scrolls and single decisions leave
-    // suggestions to reopen.
-    needs: ['live-categories'],
+    needs: [],
     seed: async (page) => {
-      // Two dozen Live groups so suggestions remain to reopen after Done.
-      const playlist = channelPlaylist(200, { group: (i) => `Group ${String(i % 24 + 1)}` });
+      const playlist = channelPlaylist(200, { group: (i) => (i === 1 ? 'Adult' : `Group ${String(i % 24 + 1)}`) });
       await page.route('**/get.php*', (r) => r.fulfill({
         status: 200, contentType: 'application/x-mpegurl', body: playlist,
       }));
     },
     enter: enterParentalReview,
-    // Locking every likely group at once would leave little to review.
     avoid: ['[data-review-all]', CONFIRM, ...PARENTAL_AVOID],
   },
 };

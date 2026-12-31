@@ -137,6 +137,7 @@ export class SearchHistoryDropdown {
             || this.nav.focused?.hasAttribute('data-history-clear')) this.returnToInput();
         return;
       case 'right':
+        if (focused?.hasAttribute('data-history-clear')) return;
         this.nav.move('right');
         if (this.nav.focused === focused && this.inTopRow(focused)) {
           this.nav.focus(this.root.querySelector<HTMLElement>('[data-history-clear]'));

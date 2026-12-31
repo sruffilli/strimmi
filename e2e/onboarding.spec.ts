@@ -15,6 +15,6 @@ test('loads and renders channels from a configured playlist', async ({ page }) =
   await page.goto('/');
 
   await liveLoaded(page);
-  await expect(page.getByText('Channel One')).toBeVisible();
-  await expect(page.getByText('Channel Two')).toBeVisible();
+  await expect(page.locator('#view-epg .tl-name', { hasText: 'Channel One' }).first()).toBeVisible();
+  await expect(page.locator('#view-epg .tl-name', { hasText: 'Channel Two' }).first()).toBeVisible();
 });

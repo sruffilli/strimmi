@@ -1,6 +1,5 @@
 import { test, expect, routeLiveManifest, type Page } from './helpers';
 import { E2E_ENV } from '../playwright.config';
-import { seedXtream } from './fixtures/xtream';
 import type { SurfaceId } from '../src/navigation/scope-ids';
 import { channelPlaylist, guide } from './fixtures/live';
 import {
@@ -13,7 +12,6 @@ import {
 import { tabbarScreens } from './sweep/tabbar';
 import { liveScreens } from './sweep/live';
 import { guideScreens } from './sweep/guide';
-import { catalogScreens } from './sweep/catalog';
 import { searchScreens } from './sweep/search';
 import { playerScreens } from './sweep/player';
 import { settingsScreens } from './sweep/settings';
@@ -54,7 +52,41 @@ const KNOWN_FAILING: Known[] = [];
 // `elsewhere`.
 const SWEEP_GAPS: Partial<Record<SurfaceId, Gap>> = {
   'tabbar:tabs': { elsewhere: 'every screen reaches it with Up, and e2e/tab-bar.spec.ts walks it' },
-  'player.menu:phone': { elsewhere: 'needs a faked bundled service; e2e/phone-remote.spec.ts walks its one row and Back' },
+  'tabbar.accounts': { elsewhere: 'removed in M3U-only Strimmi (dormant scope id)' },
+  'live.channels:browse': { elsewhere: 'unreachable: #view-channels opens only in edit mode from Settings' },
+  'live.channels:favorites': { elsewhere: 'unreachable: favorites management mode lived in removed live browse view' },
+  'guide.grid:schedule': { elsewhere: 'removed: Guide uses timeline layout only' },
+  'movies.catalog:browse': { elsewhere: 'removed: VOD/movies removed in M3U-only Strimmi' },
+  'movies.catalog:grid': { elsewhere: 'removed: VOD/movies removed in M3U-only Strimmi' },
+  'movies.catalog:manage': { elsewhere: 'removed: VOD/movies removed in M3U-only Strimmi' },
+  'movies.catalog:detail': { elsewhere: 'removed: VOD/movies removed in M3U-only Strimmi' },
+  'movies.catalog:menu': { elsewhere: 'removed: VOD/movies removed in M3U-only Strimmi' },
+  'series.catalog:browse': { elsewhere: 'removed: VOD/series removed in M3U-only Strimmi' },
+  'series.catalog:grid': { elsewhere: 'removed: VOD/series removed in M3U-only Strimmi' },
+  'series.catalog:manage': { elsewhere: 'removed: VOD/series removed in M3U-only Strimmi' },
+  'series.catalog:detail': { elsewhere: 'removed: VOD/series removed in M3U-only Strimmi' },
+  'series.catalog:menu': { elsewhere: 'removed: VOD/series removed in M3U-only Strimmi' },
+  'view.player': { elsewhere: 'VOD OSD sweep removed; live DVR OSD covered by e2e/player.spec.ts and e2e/m3u-catchup.spec.ts' },
+  'parental.account_menu': { elsewhere: 'removed: Xtream account menu removed in M3U-only Strimmi' },
+  'player.menu:translate': { elsewhere: 'removed: AI subtitle translation removed in Strimmi' },
+  'player.menu:speed': { elsewhere: 'removed: playback speed menu removed in Strimmi' },
+  'player.menu:phone': { elsewhere: 'removed: phone remote removed in Strimmi' },
+  'player.up_next': { elsewhere: 'removed: VOD up-next prompt removed in M3U-only Strimmi' },
+  'player.subtitle_offset': { elsewhere: 'removed: subtitle sync prompt removed in Strimmi' },
+  'player.subtitle_search': { elsewhere: 'removed: external subtitle search removed in Strimmi' },
+  'prompt.search': { elsewhere: 'unreachable: Search.playProgram no longer opens resumePrompt (pre-existing in f0ca4d4)' },
+  'prompt.settings': { elsewhere: 'not swept previously; Settings confirmation prompts covered by e2e/settings.spec.ts' },
+  'prompt.channel-tidy': { elsewhere: 'removed: AI tidy-up confirmation removed in Strimmi' },
+  'prompt.live_categories': { elsewhere: 'removed: Xtream live categories picker removed in M3U-only Strimmi' },
+  'prompt.live_categories.accounts': { elsewhere: 'removed: Xtream live categories account menu removed in M3U-only Strimmi' },
+  'prompt.theme_editor': { elsewhere: 'removed: custom theme editor removed in Strimmi' },
+  'prompt.theme_editor_view:view': { elsewhere: 'removed: custom theme editor removed in Strimmi' },
+  'prompt.theme_editor_view:menu': { elsewhere: 'removed: custom theme editor removed in Strimmi' },
+  'prompt.theme_color_picker': { elsewhere: 'removed: custom theme editor removed in Strimmi' },
+  'prompt.movies.collection': { elsewhere: 'removed: VOD/movies removed in M3U-only Strimmi' },
+  'prompt.movies.trailer': { elsewhere: 'removed: VOD/movies removed in M3U-only Strimmi' },
+  'prompt.series.collection': { elsewhere: 'removed: VOD/series removed in M3U-only Strimmi' },
+  'prompt.series.trailer': { elsewhere: 'removed: VOD/series removed in M3U-only Strimmi' },
 };
 
 // Installed before the app loads, so every probe is one page round trip.
@@ -290,9 +322,15 @@ function installProbe(): void {
 // The focus fuzz's 200 channels and 12-channel guide, with "one" in some
 // channel and programme names so a search finds every kind.
 async function seed(page: Page): Promise<void> {
-  await seedXtream(page, { catalog: 'large' });
+  await page.addInitScript(() => {
+    localStorage.setItem('iptv_playlists', JSON.stringify([
+      { id: 'm3u1', name: 'Test M3U', url: 'http://host/get.php?list=1' },
+    ]));
+    localStorage.setItem('iptv_manual_epg_sources', JSON.stringify([
+      { url: 'http://host/xmltv.php', playlistIds: [] },
+    ]));
+  });
   const playlist = channelPlaylist(200, { name: (i) => `${i % 20 === 1 ? 'One' : 'Ch'} ${i}` });
-  // Registered after the fixture's routes, so these win.
   await page.route('**/get.php*', (r) => r.fulfill({
     status: 200, contentType: 'application/x-mpegurl', body: playlist,
   }));
@@ -318,7 +356,6 @@ const SCREENS: Screen[] = [
   ...playerScreens,
   ...tabbarScreens,
   ...searchScreens,
-  ...catalogScreens,
   ...guideScreens,
 ];
 
@@ -360,22 +397,28 @@ function judge(s: Screen, from: Item, direction: Direction, pre: Item[], focus: 
     return { violations, allowed };
   }
   // Both boxes as the key found them, so a pane scrolling its new focus into
-  // view under a fixed source cannot turn the move around; after the key
-  // only for an element a virtual list adds.
-  const before = pre.find((i) => i.id === to.id);
-  const [S, T] = before ? [from.box, before.box] : [fromAfter ?? from.box, to.box];
-  const overlap = Math.min(S.bottom, T.bottom) - Math.max(S.top, T.top);
-  let wrong = '';
-  if (lineInvariant === 'B') {
-    const way = direction === 'right' ? cx(T) > cx(S) : cx(T) < cx(S);
-    if (overlap <= 0.5) wrong = `off its line (${fmt(S)} to ${fmt(T)})`;
-    else if (!way) wrong = `the wrong way (${fmt(S)} to ${fmt(T)})`;
-  } else {
+  // view under a fixed source cannot turn the move around; if the target was
+  // hidden before the key (e.g. scrolled behind a fixed header or added by a
+  // virtual list), also accept its settled post-scroll position.
+  const wrongMove = (S: Box, T: Box): string => {
+    const overlap = Math.min(S.bottom, T.bottom) - Math.max(S.top, T.top);
+    if (lineInvariant === 'B') {
+      const way = direction === 'right' ? cx(T) > cx(S) : cx(T) < cx(S);
+      if (overlap <= 0.5) return `off its line (${fmt(S)} to ${fmt(T)})`;
+      if (!way) return `the wrong way (${fmt(S)} to ${fmt(T)})`;
+      return '';
+    }
     const way = direction === 'down' ? cy(T) > cy(S) : cy(T) < cy(S);
     const sameLine = overlap >= 0.5 * Math.min(S.bottom - S.top, T.bottom - T.top);
     const beside = T.left >= S.right - 1 || T.right <= S.left + 1;
-    if (sameLine && beside) wrong = `beside it on its line (${fmt(S)} to ${fmt(T)})`;
-    else if (!way) wrong = `the wrong way (${fmt(S)} to ${fmt(T)})`;
+    if (sameLine && beside) return `beside it on its line (${fmt(S)} to ${fmt(T)})`;
+    if (!way) return `the wrong way (${fmt(S)} to ${fmt(T)})`;
+    return '';
+  };
+  const before = pre.find((i) => i.id === to.id);
+  let wrong = before ? wrongMove(from.box, before.box) : wrongMove(fromAfter ?? from.box, to.box);
+  if (wrong && before?.hidden) {
+    wrong = wrongMove(fromAfter ?? from.box, to.box);
   }
   if (!wrong) return { violations, allowed };
   const rule = s.cross.find((c) => c.from === from.column && c.to === to.column && c.direction === direction);

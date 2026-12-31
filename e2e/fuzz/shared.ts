@@ -2,11 +2,9 @@ import { enterTab, NOW, type Page } from '../helpers';
 import type { SurfaceId } from '../../src/navigation/scope-ids';
 import type { Channel } from '../../src/types';
 import { channelKey as channelKeyOf } from '../../src/utils/channel-identity';
-import { hover } from '../navigation-helpers';
 
-// Data a surface needs on top of the shared Xtream setup.
-export type Need = 'resume' | 'watchlist' | 'catchup' | 'reminders' | 'due-reminders' | 'second-account'
-  | 'live-categories' | 'search-history';
+// Data a surface needs on top of the shared M3U setup.
+export type Need = 'catchup' | 'reminders' | 'due-reminders' | 'search-history';
 
 export interface Surface {
   // Any visible match means the walk is on the surface.
@@ -87,18 +85,4 @@ export async function openTab(page: Page, section: Parameters<typeof enterTab>[1
 
 export async function openSettings(page: Page, category: string): Promise<boolean> {
   return await openTab(page, 'settings') && clickAt(page, `[data-settings-target="${category}"]`);
-}
-
-export async function enterDetail(page: Page, section: string | undefined): Promise<void> {
-  const view = section === 'series' ? 'series' : 'movies';
-  if (!await openTab(page, view)) return;
-  const tile = page.locator(`#view-${view} .catalog-tile[data-item-id]`).first();
-  if (!await tile.waitFor({ timeout: 5000 }).then(() => true, () => false)) return;
-  await hover(tile);
-  await page.keyboard.press('Enter');
-  // After a click on the shown section's tab, the first key only shows the ring.
-  if (!await waitShown(page, `#view-${view} .detail-actions`, 1500)) {
-    await page.keyboard.press('Enter');
-    await waitShown(page, `#view-${view} .detail-actions`);
-  }
 }

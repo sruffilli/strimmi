@@ -98,43 +98,44 @@ async function setup(page: Page, seedHistory = true, runClock = false): Promise<
   });
 }
 
-async function openRecentlyWatched(page: Page): Promise<void> {
-  await page.goto('/');
-  await liveLoaded(page);
-  await page.locator('[data-group="builtin:recently-watched"]').click();
+async function openSidebarRecentlyWatched(page: Page, selectGroup = true): Promise<void> {
+  if (!(await page.locator('#view-player').isVisible())) {
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#view-player')).toBeVisible();
+  }
+  await dismissPlayerOsd(page);
+  await page.keyboard.press('ArrowLeft');
+  await expect(page.locator('#player-sidebar')).toBeVisible();
+  if (selectGroup) {
+    await page.locator('[data-open-groups]').click();
+    await page.locator('[data-group-id="builtin:recently-watched"]').click();
+  }
 }
 
 test('mixes live and resumable Catch-up rows in recency order', async ({ page }) => {
   await setup(page);
-  await openRecentlyWatched(page);
+  await page.goto('/');
+  await liveLoaded(page);
+  await openSidebarRecentlyWatched(page);
 
-  const rows = page.locator('.channel-main .recent-item');
+  const rows = page.locator('#player-sidebar .sidebar-ch-item');
   await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0)).toHaveClass(/recent-catchup/);
   await expect(rows.nth(0)).toContainText('Program Alpha');
   await expect(rows.nth(0)).toContainText('Resume at 30:00');
-  await expect(rows.nth(1)).toHaveClass(/recent-live/);
+  await expect(rows.nth(0).locator('.sidebar-recent-kind')).toBeVisible();
   await expect(rows.nth(1)).toContainText('Channel Bravo');
-  const band = page.locator('.channel-focus-band');
+  await expect(rows.nth(1).locator('.sidebar-recent-kind')).toHaveCount(0);
+  const band = page.locator('#player-sidebar .sidebar-focus-band');
   for (const row of [rows.first(), rows.last()]) {
     await row.hover();
     await expect(row).toHaveClass(/\bfocused\b/);
     await expect(band).toHaveCSS('opacity', '1');
     await expect.poll(() => band.boundingBox()).toEqual(await row.boundingBox());
   }
-  // Sample the frame that changes focus, not the settled position after a slide.
-  await rows.first().evaluate(row => {
-    const observer = new MutationObserver(() => {
-      if (!row.classList.contains('focused')) return;
-      observer.disconnect();
-      const target = row.getBoundingClientRect();
-      const ring = document.querySelector('.channel-focus-band')!.getBoundingClientRect();
-      row.setAttribute('data-aligned-on-focus', String(target.top === ring.top && target.height === ring.height));
-    });
-    observer.observe(row, { attributes: true, attributeFilter: ['class'] });
-  });
   await page.keyboard.press('ArrowUp');
-  await expect(rows.first()).toHaveAttribute('data-aligned-on-focus', 'true');
+  await expect(rows.first()).toHaveClass(/\bfocused\b/);
+  await expect(band).toHaveCSS('opacity', '1');
+  await expect.poll(() => band.boundingBox()).toEqual(await rows.first().boundingBox());
 });
 
 test('adds a live channel only after confirmed playback', async ({ page }) => {
@@ -146,7 +147,8 @@ test('adds a live channel only after confirmed playback', async ({ page }) => {
   await liveLoaded(page);
 
   const manifestResponse = page.waitForResponse(response => response.url().includes('/b.m3u8'));
-  await page.locator('.channel-item').filter({ hasText: 'Channel Bravo' }).click();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
   await expect(page.locator('#view-player')).toBeVisible();
   await manifestResponse;
   // Held, so only runTimers moves the confirmation toward its moment.
@@ -163,26 +165,28 @@ test('adds a live channel only after confirmed playback', async ({ page }) => {
 
   await dismissPlayerOsd(page);
   await page.keyboard.press('Escape');
-  await page.locator('[data-group="builtin:recently-watched"]').click();
-  await expect(page.locator('.recent-live')).toContainText('Channel Bravo');
+  await liveLoaded(page);
+  await page.locator('[data-epg-pill="builtin:recently-watched"]').click();
+  await expect(page.locator('.tl-row')).toContainText(['Channel Bravo']);
 });
 
 test('starts live and resumes Catch-up directly from Recently Watched', async ({ page }) => {
   await setup(page);
-  await openRecentlyWatched(page);
+  await page.goto('/');
+  await liveLoaded(page);
+  await openSidebarRecentlyWatched(page);
 
   const liveRequest = page.waitForRequest(request => request.url().includes('/b.m3u8'));
-  await page.locator('.recent-live').click();
+  await page.locator('#player-sidebar .sidebar-ch-item').filter({ hasText: 'Channel Bravo' }).click();
   await expect(page.locator('#view-player')).toBeVisible();
   await liveRequest;
+  await expect(page.locator('#player-sidebar')).toBeHidden();
 
-  await dismissPlayerOsd(page);
-  await page.keyboard.press('Escape');
-  await liveLoaded(page);
+  await openSidebarRecentlyWatched(page, false);
   const catchupRequest = page.waitForRequest(request =>
     request.url().includes('/catchup.m3u8') &&
     request.url().includes(`start=${String(PROGRAM_START / 1000)}`));
-  await page.locator('.recent-catchup').click();
+  await page.locator('#player-sidebar .sidebar-ch-item').filter({ hasText: 'Program Alpha' }).click();
 
   await expect(page.locator('#view-player')).toBeVisible();
   await catchupRequest;
@@ -236,10 +240,10 @@ test('filters Recently Watched by the selected playlist', async ({ page }) => {
   await page.goto('/');
   await liveLoaded(page);
   await page.locator('[data-playlist="p1"]').click();
-  await page.locator('[data-group="builtin:recently-watched"]').click();
+  await page.locator('[data-epg-pill="builtin:recently-watched"]').click();
 
-  await expect(page.locator('.recent-item')).toHaveCount(1);
-  await expect(page.locator('.recent-item')).toContainText('Channel Alpha');
-  await expect(page.locator('.recent-item')).not.toContainText('Channel Bravo');
-  await expect(page.locator('[data-group="builtin:recently-watched"] .group-count')).toHaveText('1');
+  await expect(page.locator('.tl-row:visible')).toHaveCount(1);
+  await expect(page.locator('.tl-row:visible')).toContainText(['Channel Alpha']);
+  await expect(page.locator('.tl-row:visible')).not.toContainText(['Channel Bravo']);
+  await expect(page.locator('.epg-tl-count')).toContainText('1 channel');
 });

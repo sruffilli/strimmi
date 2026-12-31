@@ -979,7 +979,8 @@ export class EpgGrid {
           </div>
           <div class="epg-tl-now-slot" data-key="tl-now" style="height:${this.timeline.rulerHeight}px">${this.nowPillMarkup()}</div>
           ${rows.length ? '' : html`<div class="epg-no-channels epg-tl-empty">${
-            t(this.loadingChannels ? 'app.loadingChannels' : 'channel.empty')
+            t(this.loadingChannels ? 'app.loadingChannels'
+              : PlaylistService.allSourcesDisabled ? 'channel.noEnabledSources' : 'channel.empty')
           }</div>`}
         </div>
       </div>

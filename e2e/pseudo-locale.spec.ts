@@ -33,12 +33,11 @@ test('expands localized channel navigation without clipping', async ({ page }) =
   await page.goto('/?pseudo=1');
 
   await expect(page.locator('html')).toHaveAttribute('lang', 'en-XA');
-  await expect(page.locator('.tab-bar-item[data-section="live"]')).toContainText('[!!');
+  await expect(page.locator('.tab-bar-item[data-section="epg"]')).toContainText('[!!');
   expect(await textOverflow(page, [
     '.tab-bar-item',
-    '.channel-count',
   ].join(','))).toEqual([]);
-  await expect(page.locator('.group-name').first()).toHaveCSS('text-overflow', 'ellipsis');
+  await expect(page.locator('.epg-group-pill').first()).toBeVisible();
 });
 
 test('keeps pseudo-localized Settings controls within their boxes', async ({ page }) => {

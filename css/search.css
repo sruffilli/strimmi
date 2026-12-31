@@ -84,7 +84,10 @@
 
 /* Channel results carry 16:9-ish logos, not portrait posters — use a spacious
    280x158 landscape card with breathing room, plus optional live show info. */
-.search-channel-tile { width: 280px; }
+.search-channel-tile {
+  width: 280px;
+  min-height: calc(182px + 58px * var(--font-scale));
+}
 .search-channel-tile .catalog-poster-wrap {
   box-sizing: border-box;
   width: 280px;

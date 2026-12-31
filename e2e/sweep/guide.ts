@@ -1,28 +1,8 @@
 import { expect } from '../helpers';
 import { channelPlaylist } from '../fixtures/live';
-import { hover } from '../navigation-helpers';
-import { openTab, REPLAY_START, REPLAY_TITLE, RESUME_PROMPT, type Screen } from './shared';
+import { openTab, REPLAY_TITLE, RESUME_PROMPT, type Screen } from './shared';
 
 export const guideScreens: Screen[] = [
-  {
-    name: 'Guide',
-    scope: 'guide.grid:schedule',
-    root: '#view-epg',
-    // The guide lights its own rows: no [data-focusable] there.
-    focusables: '[data-hover-target], .epg-search-wrap, [data-epg-reminders]',
-    columns: [['menu', '.epg-group-menu'], ['channels', '.epg-channels-pane'], ['programs', '.epg-right-pane']],
-    tags: [],
-    cross: [
-      { from: 'channels', direction: 'left', to: 'menu', why: 'Left opens the group menu over the channels' },
-      { from: 'menu', direction: 'left', to: 'channels', why: 'Left closes the group menu' },
-      { from: 'channels', direction: 'right', to: 'programs', why: 'Right enters the programs of the channel' },
-      { from: 'programs', direction: 'left', to: 'channels', why: 'Left returns to the channel' },
-    ],
-    async open(page) {
-      await openTab(page, 'epg');
-      await expect(page.locator('#view-epg .epg-programme-item').first()).toBeVisible();
-    },
-  },
   {
     name: 'Guide timeline',
     scope: 'guide.grid:timeline',
@@ -36,9 +16,6 @@ export const guideScreens: Screen[] = [
     columns: [['menu', '.epg-group-menu'], ['timeline', '.epg-tl']],
     tags: [],
     cross: [],
-    async seed(page) {
-      await page.addInitScript(() => localStorage.setItem('iptv_guide_layout', JSON.stringify('timeline')));
-    },
     async open(page) {
       await openTab(page, 'epg');
       await expect(page.locator('#view-epg .epg-tl-surface .tl-cell').first()).toBeVisible();
@@ -69,7 +46,7 @@ export const guideScreens: Screen[] = [
       const menu = page.locator('#view-epg .epg-group-menu');
       if (!await page.locator('#view-epg').isVisible()) {
         await openTab(page, 'epg');
-        await expect(page.locator('#view-epg .epg-programme-item').first()).toBeVisible();
+        await expect(page.locator('#view-epg .epg-tl-surface')).toBeVisible();
       }
       if (!await menu.count()) await page.locator('#view-epg [data-epg-group-toggle]').click();
       await page.mouse.move(1, 1);
@@ -82,9 +59,14 @@ export const guideScreens: Screen[] = [
     scope: 'prompt.epg',
     async open(page) {
       await openTab(page, 'epg');
-      const programme = page.locator(`#epg-programmes .epg-programme-item[data-key="${REPLAY_START}"]`);
-      await expect(programme).toContainText(REPLAY_TITLE);
-      await hover(programme);
+      await expect(page.locator('#view-epg .epg-tl-surface')).toBeVisible();
+      // Pointer-clicking the Guide tab defers the ring; the first key only reveals it.
+      if (await page.locator('[data-ring-owner="deferred"]').count()) {
+        await page.keyboard.press('ArrowLeft');
+      }
+      await page.keyboard.press('ArrowLeft');
+      await page.keyboard.press('ArrowLeft');
+      await expect(page.locator('#view-epg .epg-hero-title')).toHaveText(REPLAY_TITLE);
       await page.keyboard.press('Enter');
       await expect(page.locator('.catchup-resume-prompt:not(.hidden) .catchup-resume-message')).toContainText(REPLAY_TITLE);
     },

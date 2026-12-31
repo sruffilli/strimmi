@@ -5,9 +5,7 @@ test('switching through every language refreshes cached Recently Watched labels'
   await seedPlaylist(page);
   await page.goto('/');
 
-  const recentLabel = page.locator(
-    '[data-group="builtin:recently-watched"] .group-name',
-  );
+  const recentLabel = page.locator('[data-epg-pill="builtin:recently-watched"]');
   await expect(recentLabel).toHaveText('Recently Watched');
 
   const locales = [

@@ -1012,17 +1012,11 @@ test('the channel panel search box lights when clicked under a still pointer aft
 
 for (const { theme, background } of [
   { theme: 'ember', background: '#cdcfd1' },
-  { theme: 'custom-a1', background: '#abacae' },
 ]) {
   test(`Frosted OSD labels keep the ${theme} hue and contrast over black video`, async ({ page }) => {
     await page.addInitScript(id => {
       localStorage.setItem('iptv_theme', JSON.stringify(id));
       localStorage.setItem('iptv_overlay_style', JSON.stringify('frosted'));
-      localStorage.setItem('iptv_custom_themes', JSON.stringify([{
-        id: 'custom-a1', name: 'Alpha', base: 'midnight',
-        seeds: { accent: '#ffee22', overlayOpacity: 60 },
-        vars: { '--accent': '#ffee22', '--overlay-frosted-bg': 'rgba(244, 246, 249, 0.7)' },
-      }]));
     }, theme);
     await openPlayerWithGuide(page, 'Program');
     await expect(page.locator('html')).toHaveAttribute('data-theme', theme);

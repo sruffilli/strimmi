@@ -15,14 +15,11 @@ are webOS platform limitations; the rest are design choices.
   channels cannot be played simultaneously. See
   [LG's documentation](https://webostv.developer.lge.com/faq/can-i-use-two-video-tags-at-the-same-time).
 
-- **Playback speed for live TV, catch-up, and streamed VOD:** LG lists playback
-  speeds other than `1.0` as unsupported, and the standard
-  `HTMLMediaElement.playbackRate` has no effect on webOS. The non-standard
-  `com.webos.media/setPlayRate` Luna API changes the speed of file-based movies
-  and episodes (such as MP4 and MKV), so those offer playback speed in the
-  player menu. The native HLS and DASH pipelines accept the same request but
-  keep playing at `1x`, so live TV, catch-up, and HLS/DASH VOD always play at
-  normal speed. See
+- **Playback speed for live TV and catch-up:** LG lists playback speeds
+  other than `1.0` as unsupported, and the standard
+  `HTMLMediaElement.playbackRate` has no effect on webOS. The native HLS and
+  DASH pipelines accept `com.webos.media/setPlayRate` but keep playing at `1x`.
+  Strimmi omits playback-speed controls and always plays at normal speed. See
   [LG's streaming specifications](https://webostv.developer.lge.com/develop/specifications/streaming-protocol-drm).
 
 - **Adjustable audio offset (audio delay):** webOS gives web apps no way to
@@ -34,11 +31,10 @@ are webOS platform limitations; the rest are design choices.
   stream's beep and flash in sync. Kodi's native webOS port can offer an
   offset because it feeds the media pipeline itself and shifts the video
   timestamps. To correct a constant lip-sync error, use the TV's **Match
-  Screen and Sound** sound setting (**AV Sync Adjustment** on webOS 5 and
-  earlier); see
+  Screen and Sound** sound setting; see
   [LG's guide](https://www.lg.com/us/support/help-library/how-to-sync-the-picture-and-sound-on-your-lg-tv--20155410401575).
-  For drift that builds up during catch-up or VOD, use **Resync audio and
-  video** in the player.
+  For drift that builds up during catch-up, use **Resync audio and video** in
+  the player.
 
 - **Match frame rate (auto frame rate, AFR):** webOS gives apps no control
   over the panel refresh rate, and the
@@ -51,20 +47,10 @@ are webOS platform limitations; the rest are design choices.
   turn on the TV's **Real Cinema** picture setting (called **Cinema Screen** on
   some models).
 
-- **Transparent program guide over the playing video:** a see-through guide
-  needs background blur to stay readable, but webOS 4 and 5 do not support
-  `backdrop-filter`. On those versions the app replaces translucent overlays
-  with opaque panels, so a transparent guide would not look or read the same
-  across supported TVs.
-
-- **Embedded subtitles in MKV movies and episodes:** LG officially supports
-  only external subtitle files in the native player, although some embedded
-  tracks do appear on newer TVs. Showing every embedded track would mean
-  streaming the file twice or playing through hls.js, which loses 4K and Dolby
-  Vision. The app keeps native playback. As an alternative, have the server
-  extract the track to an external subtitle file listed in the Xtream VOD
-  info. See
-  [LG's forum answer](https://forum.webostv.developer.lge.com/t/how-to-add-subtitle-in-webos-tv/2552/2).
+- **Transparent program guide over the playing video:** Strimmi keeps opaque
+  panels for the Guide and OSD surfaces so text remains high-contrast and
+  predictable across all 17 built-in themes and panel brightness levels; live
+  video stays visible in the dedicated 480x270 PiP cutout.
 
 ## Design choices
 

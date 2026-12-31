@@ -36,8 +36,11 @@ function key(page: Page, keyCode: number): Promise<void> {
   );
 }
 
-function names(page: Page): Promise<string[]> {
-  return page.locator('.channel-main .channel-name').allInnerTexts();
+async function openChannelEditor(page: Page): Promise<void> {
+  await page.locator('.tab-bar-item[data-section="settings"]').click();
+  await page.locator('#edit-channel-list').click();
+  await expect(page.locator('#view-channels .channel-view.editing')).toBeVisible();
+  await expect(page.locator('.channel-main .channel-name').first()).toBeVisible();
 }
 
 async function boot(page: Page): Promise<void> {
@@ -45,11 +48,11 @@ async function boot(page: Page): Promise<void> {
   await seedPlaylist(page);
   await page.goto('/');
   await liveLoaded(page);
+  await openChannelEditor(page);
   await page.mouse.move(1, 1);
 }
 
 async function tidyUp(page: Page): Promise<void> {
-  await key(page, YELLOW);
   await page.locator('.edit-hints [data-tidy-action]').click();
 }
 
@@ -84,12 +87,14 @@ test('built-in suggestions rename, hide a duplicate, and regroup, and stay after
   await expect(page.locator('.edit-hints [data-tidy-action]')).toHaveClass(/focused/);
 
   await key(page, YELLOW);
-  await expect(page.locator('[data-tidy-action]')).toHaveCount(0);
+  await expect(page.locator('#view-settings')).toBeVisible();
   await page.reload();
   await liveLoaded(page);
-  expect(await names(page)).toEqual(['Alpha News', 'Bravo Sports', 'Delta Sports', 'Charlie', 'Golf ~VIP']);
-  await page.locator('[data-group="source:Sports"]').click();
-  expect(await names(page)).toEqual(['Bravo Sports', 'Delta Sports']);
+  await expect(page.locator('#view-epg .tl-name:visible'))
+    .toHaveText(['Alpha News', 'Bravo Sports', 'Delta Sports', 'Charlie', 'Golf ~VIP']);
+  await page.locator('[data-epg-pill="source:Sports"]').click();
+  await expect(page.locator('#view-epg .tl-name:visible'))
+    .toHaveText(['Bravo Sports', 'Delta Sports']);
 });
 
 test('the detail line reads at 20px, scaled with the text size, under the title', async ({ page }) => {
@@ -133,9 +138,13 @@ test('a genre moves channels to the group already named for it, in any UI langua
   await row(page, 'Bravo Sports').locator('[data-key^="a|"]').click();
   await page.locator('.suggestion-review [data-review-done]').click();
   await expect(page.locator('.suggestion-review')).toBeHidden();
-  await key(page, YELLOW);
-  await expect(page.locator('[data-tidy-action]')).toHaveCount(0);
   await expect(page.locator('[data-group="source:体育"]')).toHaveCount(0);
-  await page.locator('[data-group="source:Sports"]').click();
-  await expect.poll(() => names(page)).toEqual(['Bravo Sports', 'Delta Sports']);
+  await key(page, YELLOW);
+  await expect(page.locator('#view-settings')).toBeVisible();
+  await page.locator('#cancel-settings').click();
+  await liveLoaded(page);
+  await expect(page.locator('[data-epg-pill="source:体育"]')).toHaveCount(0);
+  await page.locator('[data-epg-pill="source:Sports"]').click();
+  await expect(page.locator('#view-epg .tl-name:visible'))
+    .toHaveText(['Bravo Sports', 'Delta Sports']);
 });

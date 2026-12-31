@@ -45,8 +45,7 @@ tracks** the native compositor draws.
 | **CEA-608/708** | `EXT-X-MEDIA:TYPE=CLOSED-CAPTIONS` (no URI; rides in the video ES) | Demuxed as a real pipeline track → **drawn by the native compositor**, toggled via Luna `setSubtitleEnable` (§4–5) | **Implemented ✅** |
 | **TTML / IMSC** | fMP4 `stpp` segments (`CODECS="stpp.TTML.im1t"`) | Demuxed as a real pipeline track → **drawn by the native compositor** via `setSubtitleEnable` (§4, §6) | **Verified ✅, wiring deferred** |
 
-External sidecar SRT/WebVTT/ASS/etc. are also supported via the native `option.subtitle.uri` load path
-but aren't part of HLS.
+This document covers the three in-manifest HLS subtitle types.
 
 ### Render paths
 
@@ -212,7 +211,7 @@ feeds, not estimator error.
 - `subtitles on: …` then nothing, with `cannot self-render this rendition — fmp4`/`encrypted` → an
   unsupported rendition (expected; see limitations).
 - `no PROGRAM-DATE-TIME in the playlist — cannot anchor cue timing` → the *subtitle* playlist is
-  PDT-less (VOD-style); not supported.
+  PDT-less (non-live style); not supported.
 - `video playlist has no PROGRAM-DATE-TIME — using live-edge anchor …` → the *video* feed lacks PDT, so
   `startDate` can't be reconstructed; cues fall back to the live edge and may run a few seconds early.
 - `subtitles refresh failed` (debug) → a segment fetch threw (404 — a redirect, `EXT-X-DEFINE`, or
@@ -326,8 +325,8 @@ under the same `channelPrefKey()` as the subtitle pick (`subtitle_offsets` map).
 - **Self-rendered WebVTT** owns its cues, so `HlsSubtitles.setOffset(s)` bakes the offset
   into new cues and delta-shifts existing ones — the merge/prune/dedup logic stays
   self-consistent because every cue lives in the same shifted space.
-- The UI is a `SubtitleOffsetOverlay` opened from the player's Subtitles menu ("Subtitle
-  Sync" row), routed input modally by `App`.
+- `PlayerTracks` exposes `subtitleOffsetState()` and `setSubtitleOffset(seconds)` and persists
+  offsets under `subtitle_offsets`, though Strimmi removed the Subtitle Sync overlay and menu row.
 - In-band **CEA-608/708** and **TTML/IMSC** are drawn by the native compositor with no cue
   access, so the offset control is hidden while they are the active caption.
 
@@ -335,11 +334,11 @@ under the same `channelPrefKey()` as the subtitle pick (`subtitle_offsets` map).
 
 These public developer test streams reproduce the subtitle paths on a TV.
 Load them through a local M3U; never hardcode them into code or tests.
-Availability can change. All are VOD, unencrypted, and need no headers.
+Availability can change. All are finite (non-live), unencrypted, and need no headers.
 
 | Subtitles | Manifest |
 |---|---|
-| None (basic VOD, 4:3) | `https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8` |
+| None (basic finite stream, 4:3) | `https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_4x3/bipbop_4x3_variant.m3u8` |
 | WebVTT renditions incl. FORCED (TS) | `https://devstreaming-cdn.apple.com/videos/streaming/examples/bipbop_16x9/bipbop_16x9_variant.m3u8` |
 | CEA-608 (`CC1`, TS), WebVTT renditions, multiple audio | `https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_ts/master.m3u8` |
 | CEA-608 (`CC1`, fMP4), WebVTT renditions, multiple audio | `https://devstreaming-cdn.apple.com/videos/streaming/examples/img_bipbop_adv_example_fmp4/master.m3u8` |

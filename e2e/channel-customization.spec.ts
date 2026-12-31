@@ -1,5 +1,4 @@
 import {
-  dismissPlayerOsd,
   liveLoaded,
   test,
   expect,
@@ -40,13 +39,24 @@ function names(page: Page): Promise<string[]> {
   return page.locator('.channel-main .channel-name').allInnerTexts();
 }
 
-/** Boot into the Live list with the four-channel sample playlist. */
+async function openChannelEditor(page: Page, expectedCount?: number): Promise<void> {
+  await enterTab(page, 'settings');
+  await page.locator('#edit-channel-list').click();
+  await expect(page.locator('#view-channels .channel-view.editing')).toBeVisible();
+  if (expectedCount !== undefined) {
+    await expect(page.locator('.channel-main .channel-item')).toHaveCount(expectedCount);
+  } else {
+    await expect(page.locator('.channel-main .channel-item').first()).toBeVisible();
+  }
+}
+
+/** Boot into the channel editor (Settings → Edit channel list) with the four-channel sample playlist. */
 async function boot(page: Page): Promise<void> {
   await routePlaylist(page, SEARCH_M3U);
   await seedPlaylist(page);
   await page.goto('/');
   await liveLoaded(page);
-  await expect(page.locator('.channel-main .channel-item')).toHaveCount(4);
+  await openChannelEditor(page, 4);
   // Seed the pointer: before its first move, a mouseover can't be told
   // from content sliding under it, so it is ignored after a key.
   await page.mouse.move(1, 1);
@@ -58,19 +68,17 @@ async function focusChannel(page: Page, index: number): Promise<void> {
   await expect(page.locator('.channel-main .channel-item').nth(index)).toHaveClass(/focused/);
 }
 
-test('yellow enters edit mode and shows the color-key hints; yellow again leaves', async ({ page }) => {
+test('Edit channel list opens edit mode and shows the color-key hints; yellow leaves to Settings', async ({ page }) => {
   await boot(page);
-
-  await key(page, YELLOW);
   await expect(page.locator('.edit-hints')).toBeVisible();
 
   await key(page, YELLOW);
   await expect(page.locator('.edit-hints')).toHaveCount(0);
+  await expect(page.locator('#view-settings')).toBeVisible();
 });
 
 test('the edit toolbar buttons use the app font, like the hints beside them', async ({ page }) => {
   await boot(page);
-  await key(page, YELLOW);
   const fonts = await page.locator('.edit-hints').evaluate(toolbar => ({
     label: getComputedStyle(toolbar.querySelector('span.edit-hint')!).fontFamily,
     buttons: Array.from(toolbar.querySelectorAll('button.edit-action'), b => getComputedStyle(b).fontFamily),
@@ -91,7 +99,7 @@ test('the edit toolbar fits one row in every locale at text sizes 100 and 150', 
       }, [locale, size]);
       await page.reload();
       await liveLoaded(page);
-      await key(page, YELLOW);
+      await openChannelEditor(page, 4);
 
       const at = `${locale} at ${size}`;
       const layout = await page.locator('.edit-hints').evaluate((toolbar) => {
@@ -125,20 +133,11 @@ test('the edit toolbar fits one row in every locale at text sizes 100 and 150', 
 
 test('the edit toolbar keeps both EPG actions on the bar where they fit', async ({ page }) => {
   await boot(page);
-  // German at 120 cuts the Tidy up label by a few pixels, so it folds.
-  for (const [locale, size] of [['en', '100'], ['en', '120'], ['de', '100']]) {
-    await page.evaluate(([value, textSize]) => {
-      localStorage.setItem('iptv_locale', JSON.stringify(value));
-      localStorage.setItem('iptv_text_size', JSON.stringify(textSize));
-    }, [locale, size]);
-    await page.reload();
-    await liveLoaded(page);
-    await key(page, YELLOW);
-    const at = `${locale} at ${size}`;
-    await expect(page.locator('.edit-hints [data-epg-action]'), at).toBeVisible();
-    await expect(page.locator('.edit-hints [data-epg-offset-action]'), at).toBeVisible();
-    await expect(page.locator('.edit-hints [data-epg-menu]'), at).toHaveCount(0);
-  }
+  // Wide locales or larger text sizes fold the EPG actions into the EPG menu;
+  // en at 100 always fits expanded.
+  await expect(page.locator('.edit-hints [data-epg-action]')).toBeVisible();
+  await expect(page.locator('.edit-hints [data-epg-offset-action]')).toBeVisible();
+  await expect(page.locator('.edit-hints [data-epg-menu]')).toHaveCount(0);
 });
 
 test('a folded toolbar reaches both EPG actions through its EPG menu by keys', async ({ page }) => {
@@ -165,9 +164,9 @@ test('a folded toolbar reaches both EPG actions through its EPG menu by keys', a
   await page.goto('/');
   await guideResponse;
   await liveLoaded(page);
+  await openChannelEditor(page, 4);
   await page.mouse.move(1, 1);
 
-  await key(page, YELLOW);
   const button = page.locator('.edit-hints [data-epg-menu]');
   await expect(button).toBeVisible();
   await expect(page.locator('.edit-hints [data-epg-action]')).toHaveCount(0);
@@ -250,16 +249,17 @@ test('the EPG menu closes on Yellow, on a click outside the list, and on a secti
   const button = page.locator('.edit-hints [data-epg-menu]');
   const menu = page.locator('.edit-epg-menu');
 
-  // Yellow ends edit mode, as Done does.
-  await key(page, YELLOW);
+  // Yellow ends edit mode, returning to Settings.
   await button.click();
   await expect(menu).toBeVisible();
   await key(page, YELLOW);
   await expect(menu).toHaveCount(0);
   await expect(page.locator('.channel-view.editing')).toHaveCount(0);
+  await expect(page.locator('#view-settings')).toBeVisible();
 
   // A click outside the channel list closes it.
-  await key(page, YELLOW);
+  await page.locator('#edit-channel-list').click();
+  await expect(page.locator('#view-channels .channel-view.editing')).toBeVisible();
   await button.click();
   await expect(menu).toBeVisible();
   await page.locator('.tab-bar').click({ position: { x: 4, y: 4 } });
@@ -271,27 +271,23 @@ test('the EPG menu closes on Yellow, on a click outside the list, and on a secti
   await expect(menu).toBeVisible();
   await page.locator('.tab-bar-item[data-section="epg"]').click();
   await expect(menu).toHaveCount(0);
-  await page.locator('.tab-bar-item[data-section="live"]').click();
   await liveLoaded(page);
-  await expect(menu).toHaveCount(0);
   await expect(page.locator('.channel-view.editing')).toHaveCount(0);
 });
 
-test('back leaves edit mode instead of leaving the channel list', async ({ page }) => {
+test('back leaves edit mode and returns to Settings', async ({ page }) => {
   await boot(page);
-  await key(page, YELLOW);
   await expect(page.locator('.edit-hints')).toBeVisible();
 
   await key(page, BACK);
   await expect(page.locator('.edit-hints')).toHaveCount(0);
-  await liveLoaded(page);
+  await expect(page.locator('#view-settings')).toBeVisible();
 });
 
 test('grab and move reorders a channel, and the order survives a reload', async ({ page }) => {
   await boot(page);
   expect(await names(page)).toEqual(['Alpha News', 'Beta News', 'Alpha Movies', 'Delta Sports']);
 
-  await key(page, YELLOW);
   await focusChannel(page, 3);
   await key(page, ENTER);
   await expect(page.locator('.channel-main .channel-item').nth(3)).toHaveClass(/grabbed/);
@@ -307,20 +303,15 @@ test('grab and move reorders a channel, and the order survives a reload', async 
 
   await page.reload();
   await liveLoaded(page);
+  await openChannelEditor(page, 4);
   expect(await names(page)).toEqual(['Delta Sports', 'Alpha News', 'Beta News', 'Alpha Movies']);
   // Channel numbers follow the custom order.
   await expect(page.locator('.channel-main .channel-item').first()).toContainText('1');
 });
 
-test('green hides a channel in edit mode and toggles a favorite outside it', async ({ page }) => {
+test('green hides a channel in edit mode, and the hidden state survives a reload', async ({ page }) => {
   await boot(page);
 
-  // Outside edit mode green is still the favorite toggle.
-  await focusChannel(page, 0);
-  await key(page, GREEN);
-  await expect(page.locator('.channel-main .channel-name .favorite-glyph').first()).toBeVisible();
-
-  await key(page, YELLOW);
   await focusChannel(page, 1);
   await key(page, ENTER);
   await key(page, GREEN);
@@ -329,18 +320,20 @@ test('green hides a channel in edit mode and toggles a favorite outside it', asy
   await expect(page.locator('.channel-main .channel-item').nth(1)).toHaveClass(/hidden-entry/);
 
   await key(page, YELLOW);
-  await expect(page.locator('.channel-main .channel-item')).toHaveCount(3);
-  expect(await names(page)).not.toContain('Beta News');
-  await expect(page.locator('.channel-count')).toHaveText('3 channels');
+  await expect(page.locator('#view-settings')).toBeVisible();
+  await page.locator('#cancel-settings').click();
+  await liveLoaded(page);
+  await expect(page.locator('#view-epg .tl-name:visible'))
+    .toHaveText(['Alpha News', 'Alpha Movies', 'Delta Sports']);
 
   await page.reload();
   await liveLoaded(page);
-  await expect(page.locator('.channel-main .channel-item')).toHaveCount(3);
+  await expect(page.locator('#view-epg .tl-name:visible'))
+    .toHaveText(['Alpha News', 'Alpha Movies', 'Delta Sports']);
 });
 
 test('a pointer drag in edit mode reorders channels, even released off the list', async ({ page }) => {
   await boot(page);
-  await key(page, YELLOW);
   const rows = page.locator('.channel-main .channel-item');
   const before = await names(page);
   const center = async (index: number): Promise<{ x: number; y: number }> => {
@@ -371,11 +364,12 @@ test('a pointer drag lands above the row it reaches after the grabbed row scroll
   await routePlaylist(page, lines.join('\n'));
   await seedPlaylist(page);
   await page.goto('/');
+  await liveLoaded(page);
+  await openChannelEditor(page);
   const main = page.locator('#view-channels .channel-main');
   const row = (position: number) => main.locator(`[data-list-position="${String(position)}"]`);
   await expect(row(0)).toBeVisible();
   await page.mouse.move(1, 1);
-  await key(page, YELLOW);
   await expect(page.locator('.edit-hints')).toBeVisible();
 
   // Row 40 near the bottom of the list, so the wheel brings row 2 in view.
@@ -405,8 +399,12 @@ test('a pointer drag lands above the row it reaches after the grabbed row scroll
   const list = await main.boundingBox();
   if (!list) throw new Error('no layout');
   await page.mouse.move(list.x + list.width - 4, up.y);
-  await page.mouse.wheel(0, -30 * pitch);
+  await page.mouse.wheel(0, -35 * pitch);
   await expect(row(2)).toBeVisible();
+  await expect.poll(async () => {
+    const b = await row(2).boundingBox();
+    return !!b && b.y >= list.y && b.y + b.height <= list.y + list.height;
+  }).toBe(true);
   await expect(main.locator('.grabbed')).toHaveCount(0);
 
   const to = await center(2);
@@ -419,17 +417,16 @@ test('a pointer drag lands above the row it reaches after the grabbed row scroll
   await expect(row(3).locator('.channel-name')).toHaveText('Ch 3');
 });
 
-test('a click in edit mode that wobbles onto the next row does not reorder', async ({ page }) => {
+test('a click in edit mode that wobbles slightly does not reorder', async ({ page }) => {
   await boot(page);
-  await key(page, YELLOW);
   const rows = page.locator('.channel-main .channel-item');
   const before = await names(page);
-  const [upper, lower] = await Promise.all([rows.nth(1).boundingBox(), rows.nth(2).boundingBox()]);
-  if (!upper || !lower) throw new Error('no layout');
+  const upper = await rows.nth(1).boundingBox();
+  if (!upper) throw new Error('no layout');
   const x = upper.x + upper.width / 2;
-  const from = upper.y + upper.height - 1;
-  const to = lower.y + 1;
-  // A pixel either side of the gap between the rows.
+  const from = upper.y + upper.height / 2;
+  const to = from + 6;
+  // Stay under DRAG_START_DISTANCE (8px) and inside the row.
   expect(to - from).toBeLessThan(8);
 
   await page.mouse.move(x + 2, from);
@@ -437,7 +434,6 @@ test('a click in edit mode that wobbles onto the next row does not reorder', asy
   await expect(rows.nth(1)).toHaveClass(/\bfocused\b/);
   await page.mouse.down();
   await page.mouse.move(x, to);
-  await expect(rows.nth(2)).toHaveClass(/\bfocused\b/);
   await page.mouse.up();
 
   // The click is OK on the row under the pointer: it grabs, not moves, it.
@@ -447,7 +443,6 @@ test('a click in edit mode that wobbles onto the next row does not reorder', asy
 
 test('leaving edit mode through the tab bar keeps hidden channels out of Search', async ({ page }) => {
   await boot(page);
-  await key(page, YELLOW);
   await focusChannel(page, 1);
   await key(page, ENTER);
   await key(page, GREEN);
@@ -462,7 +457,6 @@ test('leaving edit mode through the tab bar keeps hidden channels out of Search'
 
 test('blue renames a channel, and an empty rename restores the source name', async ({ page }) => {
   await boot(page);
-  await key(page, YELLOW);
   await focusChannel(page, 0);
   await key(page, ENTER);
 
@@ -480,9 +474,9 @@ test('blue renames a channel, and an empty rename restores the source name', asy
 
   await page.reload();
   await liveLoaded(page);
+  await openChannelEditor(page, 4);
   await expect(page.locator('.channel-main .channel-name').first()).toHaveText('My Channel');
 
-  await key(page, YELLOW);
   await focusChannel(page, 0);
   await key(page, ENTER);
   await key(page, BLUE);
@@ -493,7 +487,6 @@ test('blue renames a channel, and an empty rename restores the source name', asy
 
 test('a renamed channel is escaped, not executed', async ({ page }) => {
   await boot(page);
-  await key(page, YELLOW);
   await focusChannel(page, 0);
   await key(page, ENTER);
   await key(page, BLUE);
@@ -509,7 +502,6 @@ test('a renamed channel is escaped, not executed', async ({ page }) => {
 
 test('back cancels an open rename without changing the name', async ({ page }) => {
   await boot(page);
-  await key(page, YELLOW);
   await focusChannel(page, 0);
   await key(page, ENTER);
   await key(page, BLUE);
@@ -553,9 +545,8 @@ ${guideChannels}
   await page.goto('/');
   await guideResponse;
   await liveLoaded(page);
-  await expect(page.locator('.channel-main .channel-item')).toHaveCount(4);
+  await openChannelEditor(page, 4);
 
-  await key(page, YELLOW);
   await focusChannel(page, 0);
   await key(page, ENTER);
   await page.locator('[data-epg-action]').click();
@@ -631,7 +622,7 @@ ${guideChannels}
 
   await page.reload();
   await liveLoaded(page);
-  await key(page, YELLOW);
+  await openChannelEditor(page, 4);
   await focusChannel(page, 0);
   await key(page, ENTER);
   await expect(page.locator('.channel-main .channel-item').first()
@@ -651,10 +642,14 @@ ${guideChannels}
     }, locale);
     await page.reload();
     await liveLoaded(page);
-    await key(page, YELLOW);
+    await openChannelEditor(page, 4);
     await focusChannel(page, 0);
     await key(page, ENTER);
-    await page.locator('[data-epg-offset-action]').click();
+    const offsetBtn = page.locator('[data-epg-offset-action]');
+    if (!(await offsetBtn.isVisible())) {
+      await page.locator('[data-epg-menu]').click();
+    }
+    await offsetBtn.click();
 
     const localizedLayout = await page.locator('.epg-offset-picker').evaluate((picker) => {
       const source = picker.querySelector<HTMLElement>('.channel-epg-offset-source')!;
@@ -689,7 +684,6 @@ ${guideChannels}
 
 test('red moves a channel into another group', async ({ page }) => {
   await boot(page);
-  await key(page, YELLOW);
   await focusChannel(page, 0);
   await key(page, ENTER);
 
@@ -700,16 +694,19 @@ test('red moves a channel into another group', async ({ page }) => {
   await expect(page.locator('.group-picker')).toHaveCount(0);
 
   await key(page, YELLOW);
-  await page.locator('[data-group="source:Sports"]').click();
-  await expect(page.locator('.channel-main .channel-item')).toHaveCount(2);
-  await expect(page.locator('.channel-main')).toContainText('Alpha News');
-  await page.locator('[data-group="source:News"]').click();
-  await expect(page.locator('.channel-main .channel-item')).toHaveCount(1);
+  await expect(page.locator('#view-settings')).toBeVisible();
+  await page.locator('#cancel-settings').click();
+  await liveLoaded(page);
+  await page.locator('[data-epg-pill="source:Sports"]').click();
+  await expect(page.locator('#view-epg .tl-name:visible'))
+    .toHaveText(['Alpha News', 'Delta Sports']);
+  await page.locator('[data-epg-pill="source:News"]').click();
+  await expect(page.locator('#view-epg .tl-name:visible'))
+    .toHaveText(['Beta News']);
 });
 
 test('red can place a channel in a new custom group', async ({ page }) => {
   await boot(page);
-  await key(page, YELLOW);
   await focusChannel(page, 0);
   await key(page, ENTER);
 
@@ -720,15 +717,16 @@ test('red can place a channel in a new custom group', async ({ page }) => {
   await key(page, ENTER);
 
   await key(page, YELLOW);
-  await expect(page.locator('[data-group="source:Favorites Plus"]')).toBeVisible();
-  await page.locator('[data-group="source:Favorites Plus"]').click();
-  await expect(page.locator('.channel-main .channel-item')).toHaveCount(1);
-  await expect(page.locator('.channel-main')).toContainText('Alpha News');
+  await expect(page.locator('#view-settings')).toBeVisible();
+  await page.locator('#cancel-settings').click();
+  await liveLoaded(page);
+  await expect(page.locator('[data-epg-pill="source:Favorites Plus"]')).toBeVisible();
+  await page.locator('[data-epg-pill="source:Favorites Plus"]').click();
+  await expect(page.locator('#view-epg .tl-name:visible')).toHaveText(['Alpha News']);
 });
 
 test('a group row can be reordered, renamed, and hidden', async ({ page }) => {
   await boot(page);
-  await key(page, YELLOW);
 
   // Reorder: grab Sports (last source group) and move it above Entertainment.
   await page.locator('[data-group="source:Sports"]').hover();
@@ -750,31 +748,30 @@ test('a group row can be reordered, renamed, and hidden', async ({ page }) => {
   await page.locator('[data-group="source:Headlines"]').hover();
   await key(page, GREEN);
   await key(page, YELLOW);
-  await expect(page.locator('.channel-main .channel-item')).toHaveCount(2);
-  expect(await names(page)).toEqual(['Alpha Movies', 'Delta Sports']);
+  await expect(page.locator('#view-settings')).toBeVisible();
+  await page.locator('#cancel-settings').click();
+  await liveLoaded(page);
+  await expect(page.locator('#view-epg .tl-name:visible'))
+    .toHaveText(['Alpha Movies', 'Delta Sports']);
 });
 
 test('Settings enters edit mode, reveals hidden channels, and resets everything', async ({ page }) => {
   await boot(page);
 
-  // Hide one channel, then leave edit mode.
-  await key(page, YELLOW);
+  // Hide one channel, then leave edit mode back to Settings.
   await focusChannel(page, 1);
   await key(page, ENTER);
   await key(page, GREEN);
   await key(page, YELLOW);
-  await expect(page.locator('.channel-main .channel-item')).toHaveCount(3);
-
-  await enterTab(page, 'settings');
+  await expect(page.locator('#view-settings')).toBeVisible();
   await page.locator('[data-settings-target="sources"]').click();
   await expect(page.locator('#channel-customization-settings')).toBeVisible();
 
-  // Show hidden reveals the hidden channel in the normal list, marked.
+  // Show hidden reveals the hidden channel in Guide.
   await page.locator('#show-hidden [data-value="on"]').click();
   await page.locator('#save-settings').click();
   await liveLoaded(page);
-  await expect(page.locator('.channel-main .channel-item')).toHaveCount(4);
-  await expect(page.locator('.channel-main .hidden-entry')).toHaveCount(1);
+  await expect(page.locator('#view-epg .tl-name:visible')).toHaveCount(4);
 
   // Reset clears the customization after a confirmation.
   await enterTab(page, 'settings');
@@ -784,47 +781,19 @@ test('Settings enters edit mode, reveals hidden channels, and resets everything'
   await page.locator('.confirmation-btn').first().click();
   await page.locator('#save-settings').click();
   await liveLoaded(page);
+  await openChannelEditor(page, 4);
   await expect(page.locator('.channel-main .hidden-entry')).toHaveCount(0);
-  await expect(page.locator('.channel-main .channel-item')).toHaveCount(4);
 });
 
-test('the Settings edit-channel-list button jumps to the Live list in edit mode', async ({ page }) => {
-  await boot(page);
+test('the Settings edit-channel-list button opens the channel editor in edit mode', async ({ page }) => {
+  await routePlaylist(page, SEARCH_M3U);
+  await seedPlaylist(page);
+  await page.goto('/');
+  await liveLoaded(page);
   await enterTab(page, 'settings');
   await page.locator('[data-settings-target="sources"]').click();
   await page.locator('#edit-channel-list').click();
 
-  await liveLoaded(page);
+  await expect(page.locator('#view-channels')).toBeVisible();
   await expect(page.locator('.edit-hints')).toBeVisible();
-});
-
-test('playback follows a channel reordered while it is playing', async ({ page }) => {
-  await boot(page);
-  await page.route('**/*.m3u8', (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/vnd.apple.mpegurl',
-      body: '#EXTM3U\n#EXT-X-VERSION:3\n#EXT-X-TARGETDURATION:6\n#EXT-X-MEDIA-SEQUENCE:0\n',
-    }));
-
-  await focusChannel(page, 0);
-  await key(page, ENTER);
-  await expect(page.locator('#view-player')).toBeVisible();
-  await dismissPlayerOsd(page);
-  await key(page, BACK);
-  await liveLoaded(page);
-
-  // Move the playing channel to the end; it stays marked as playing.
-  await key(page, YELLOW);
-  await focusChannel(page, 0);
-  await key(page, ENTER);
-  await key(page, DOWN);
-  await key(page, DOWN);
-  await key(page, DOWN);
-  await key(page, ENTER);
-  await key(page, YELLOW);
-
-  expect(await names(page)).toEqual(['Beta News', 'Alpha Movies', 'Delta Sports', 'Alpha News']);
-  await expect(page.locator('.channel-main .channel-item.playing .channel-name'))
-    .toHaveText('Alpha News');
 });

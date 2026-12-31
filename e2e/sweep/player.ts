@@ -1,6 +1,5 @@
 import { dismissPlayerOsd, expect, liveLoaded, type Page } from '../helpers';
-import { hover, playIntoUpNext, seedOsdPlayback, seedUpNext } from '../navigation-helpers';
-import { type Screen, openTab } from './shared';
+import { type Screen } from './shared';
 
 // The first channel's master: two audio renditions, two subtitles, and three
 // variants, so the live menu lists every track page and Video Quality.
@@ -27,6 +26,7 @@ async function seedTracks(page: Page): Promise<void> {
   const hls = (body: string) => ({ status: 200, contentType: 'application/vnd.apple.mpegurl', body });
   await page.route('http://host/1.m3u8', (r) => r.fulfill(hls(MASTER)));
   await page.route(/^http:\/\/host\/v\d+\.m3u8$/, (r) => r.fulfill(hls(VARIANT)));
+  await page.route('http://host/seg.ts', (r) => r.fulfill({ status: 200, contentType: 'video/mp2t', body: '' }));
 }
 
 const playerShown = (page: Page) => page.locator('#view-player').isVisible();
@@ -35,18 +35,7 @@ async function playLive(page: Page): Promise<void> {
   if (await playerShown(page)) return;
   await page.goto('/');
   await liveLoaded(page);
-  await expect(page.locator('#view-channels .channel-item').first()).toBeVisible();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('#player-osd .osd-channel-name')).toBeVisible();
-}
-
-async function playVod(page: Page): Promise<void> {
-  if (await playerShown(page)) return;
-  await openTab(page, 'movies');
-  await hover(page.locator('#view-movies .catalog-tile[data-item-id="10"]').first());
-  await page.keyboard.press('Enter');
-  await expect(page.locator('#view-movies .detail-plot')).toBeVisible();
-  await hover(page.locator('#view-movies [data-action="play"]'));
+  await expect(page.locator('#view-epg .epg-tl-surface')).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(page.locator('#player-osd .osd-channel-name')).toBeVisible();
 }
@@ -81,15 +70,6 @@ async function settledMenu(page: Page): Promise<void> {
     .toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
 }
 
-// A subtitle on, so Subtitle Sync lists, and the menu back at its main page.
-async function vodSubtitleOn(page: Page): Promise<void> {
-  const menu = page.locator('#player-menu');
-  await openMenu(page);
-  await menuPage(page, '__subs_open__', '[data-menu-action="__subs_track__"]');
-  const sub = menu.locator('.menu-item[data-menu-action="__subs_track__"]:not([data-track-index="-1"])').first();
-  if (!(await sub.textContent())?.includes('✓')) await sub.click();
-}
-
 const LIVE_ROWS = ['__audio_open__', '__subs_open__', '__quality_open__', '__aspect_open__'];
 
 const MENU: Omit<Screen, 'name' | 'scope' | 'open'> = {
@@ -115,19 +95,8 @@ const liveMenu = (name: string, scope: Screen['scope'], open?: [string, string])
   },
 });
 
-const vodMenu = (name: string, scope: Screen['scope'], open?: [string, string]): Screen => ({
-  ...MENU,
-  name,
-  scope,
-  async open(page) {
-    await playVod(page);
-    await openMenu(page);
-    if (open) await menuPage(page, open[0], open[1]);
-    await settledMenu(page);
-  },
-});
-
-const CHANNEL_PANEL_WIDTH = 420;
+// 40px left offset + 540px .sidebar-channel-panel width (css/player.css).
+const CHANNEL_PANEL_WIDTH = 580;
 
 const sidebarClosed = (page: Page) => page.locator('#player-sidebar').evaluate((el) => !el.classList.contains('visible'));
 
@@ -161,47 +130,9 @@ async function openSidebar(page: Page): Promise<void> {
 const sidebarRight = (page: Page) => page.locator('#player-sidebar').evaluate((el) => Math.round(el.getBoundingClientRect().right));
 
 export const playerScreens: Screen[] = [
-  {
-    name: 'Player Up Next',
-    scope: 'player.up_next',
-    root: '.up-next-prompt',
-    focusables: '[data-focusable]',
-    columns: [], tags: [], cross: [],
-    seed: seedUpNext,
-    async open(page) {
-      await openTab(page, 'series');
-      await hover(page.locator('#view-series .catalog-tile[data-item-id="20"]').first());
-      await page.keyboard.press('Enter');
-      await playIntoUpNext(page);
-    },
-  },
-  {
-    name: 'Player OSD controls',
-    scope: 'view.player',
-    root: '#player-osd .osd-controls',
-    focusables: 'button:enabled',
-    columns: [], tags: [], cross: [],
-    placeByKeys: true,
-    seed: seedOsdPlayback,
-    async open(page) {
-      await playVod(page);
-      const osd = page.locator('#player-osd');
-      await expect(osd.locator('[data-step]:enabled')).toHaveCount(2);
-      await page.keyboard.press('ArrowDown');
-      await expect(osd.locator('[data-playpause]')).toHaveClass(/focused/);
-    },
-    closedBy: {
-      keys: ['up'],
-      closed: async page => await page.locator('#player-osd').isVisible()
-        && !await page.locator('#player-osd .focused').count(),
-    },
-  },
   liveMenu('Player menu', 'player.menu:main'),
-  vodMenu('Player menu VOD', 'player.menu:main'),
   liveMenu('Player menu audio', 'player.menu:audio', ['__audio_open__', '[data-menu-action="__audio_track__"]']),
   liveMenu('Player menu subtitles', 'player.menu:subtitles', ['__subs_open__', '[data-menu-action="__subs_track__"]']),
-  vodMenu('Player menu VOD subtitles', 'player.menu:subtitles', ['__subs_open__', '[data-menu-action="__subs_search__"]']),
-  vodMenu('Player menu speed', 'player.menu:speed', ['__speed_open__', '[data-menu-action="__speed_rate__"]']),
   liveMenu('Player menu aspect ratio', 'player.menu:aspect', ['__aspect_open__', '[data-menu-action="__aspect_ratio__"]']),
   liveMenu('Player menu quality', 'player.menu:quality', ['__quality_open__', '[data-menu-action="__quality_pick__"]']),
   {
@@ -232,85 +163,6 @@ export const playerScreens: Screen[] = [
       await expect.poll(() => sidebar.evaluate((el) => getComputedStyle(el).transform))
         .toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
       await expect(sidebar.locator('.sidebar-group-panel .focused')).toHaveCount(1);
-    },
-  },
-  {
-    name: 'Player subtitle sync',
-    scope: 'player.subtitle_offset',
-    root: '#subtitle-offset',
-    focusables: '[data-focusable]',
-    columns: [],
-    tags: [],
-    cross: [],
-    async open(page) {
-      await playVod(page);
-      await vodSubtitleOn(page);
-      await openMenu(page);
-      await menuPage(page, '__subs_open__', '[data-menu-action="__subs_offset__"]');
-      await page.locator('#player-menu [data-menu-action="__subs_offset__"]').click();
-      await expect(page.locator('#subtitle-offset .subs-offset-reset')).toBeVisible();
-    },
-  },
-  {
-    name: 'Player translation language',
-    scope: 'player.menu:translate',
-    root: '#player-menu',
-    focusables: '.menu-item',
-    columns: [],
-    tags: [],
-    cross: [],
-    // Left and Right close the player menu.
-    closedBy: {
-      keys: ['left', 'right'],
-      closed: (page) => page.locator('#player-menu').evaluate((el) => !el.classList.contains('visible')),
-    },
-    async open(page) {
-      const menu = page.locator('#player-menu');
-      if (!await page.locator('#view-player').isVisible()) {
-        await openTab(page, 'movies');
-        await hover(page.locator('#view-movies .catalog-tile[data-item-id="10"]').first());
-        await page.keyboard.press('Enter');
-        await expect(page.locator('#view-movies .detail-plot')).toBeVisible();
-        await hover(page.locator('#view-movies [data-action="play"]'));
-        await page.keyboard.press('Enter');
-        await expect(page.locator('#player-osd .osd-channel-name')).toBeVisible();
-      }
-      const openSubtitles = async () => {
-        await page.mouse.move(960, 540);
-        await page.mouse.move(1900, 540);
-        await expect(menu).toBeVisible();
-        await hover(menu.locator('[data-menu-action="__subs_open__"]'));
-        await page.keyboard.press('Enter');
-      };
-      await openSubtitles();
-      const sub = menu.locator('.menu-item[data-menu-action="__subs_track__"]:not([data-track-index="-1"])').first();
-      if (!(await sub.textContent())?.includes('✓')) {
-        await hover(sub);
-        await page.keyboard.press('Enter');
-        await openSubtitles();
-      }
-      await hover(menu.locator('[data-menu-action="__subs_translate_open__"]'));
-      await page.keyboard.press('Enter');
-      await expect(menu.locator('[data-menu-action="__subs_translate_pick__"]').first()).toBeVisible();
-      // Done sliding in, so every row is where the probe measures it.
-      await expect.poll(() => menu.evaluate((el) => getComputedStyle(el).transform))
-        .toMatch(/^(none|matrix\(1, 0, 0, 1, 0, 0\))$/);
-    },
-  },
-  {
-    name: 'Player online subtitles',
-    scope: 'player.subtitle_search',
-    root: '#subtitle-search',
-    focusables: '[data-focusable], .subs-search-input',
-    columns: [],
-    tags: [],
-    cross: [],
-    async open(page) {
-      await playVod(page);
-      await openMenu(page);
-      await menuPage(page, '__subs_open__', '[data-menu-action="__subs_search__"]');
-      await page.locator('#player-menu [data-menu-action="__subs_search__"]').click();
-      await expect(page.locator('#subtitle-search .subs-row')).toHaveCount(2);
     },
   },
 ];

@@ -1,14 +1,21 @@
 # AGENTS.md
 
-IPTV player for LG webOS TVs. Vanilla TypeScript (no UI framework), bundled
-with esbuild and packaged as a webOS `.ipk`. A separate bundled webOS JS
-service (`bundled-service/`) provides LAN M3U uploads over Luna + HTTP. App
-id `com.1010010.iptv`; targets webOS 4+ (Chromium 53).
+M3U-only live IPTV player for LG webOS TVs (fork of
+`lennylxx/webos-iptv-player`). Vanilla TypeScript (no UI framework),
+bundled with esbuild and packaged as a webOS `.ipk`. A separate bundled
+webOS JS service (`bundled-service/`) provides on-demand LAN M3U/XMLTV
+setup, dev-mode reminder alerts, header-carrying manifest fetch, a
+loopback stream proxy, and per-app aspect ratio control over Luna + HTTP.
+App id `com.1010010.iptv`; targets webOS 24+ (Chromium 108+, Node.js
+16.19.1+).
 
 ## Key rules
 
-- Modern *APIs* silently break webOS 4. `npm run lint` and the build gate
-  must pass; never change the esbuild `chrome53` target without reason.
+- `npm run lint` (`stylelint` + `eslint` reading `browserslist: ["chrome 108"]`)
+  and `esbuild`'s `chrome108` target enforce the webOS 24 floor. Do not
+  lower or raise the target without updating `package.json`,
+  `esbuild.config.mjs`, `bundled-service/tsconfig.json`, and
+  `scripts/run-service-smoke.mjs` together.
 - Render with `morph()` + the `html` template — never `innerHTML =`.
   Interpolate untrusted M3U/XMLTV text only through `html`. The one
   exception is the Timeline view (`epg-timeline-view.ts`): inside its
@@ -21,16 +28,7 @@ id `com.1010010.iptv`; targets webOS 4+ (Chromium 53).
   failure without it; no event beats a noisy one.
 - Tests and docs use synthetic identifiers only.
 - Never hand-edit the version in `appinfo.json` (it syncs from
-  `package.json`), and never hand-edit the generated
-  `css/legacy-webos-base.css`.
-- CSS: never put a modern selector (e.g. `:focus-within`) in the same rule
-  as a legacy one — Chromium 53 drops the whole rule (stylelint
-  `iptv/no-mixed-legacy-selector` enforces it). Every legacy fallback
-  sits under a top-level `@supports not (...)` or an `html.q-*` class
-  that `src/engine-quirks.ts` measures at boot; every polyfill is
-  feature-detected.
-- Chromium 53 treats a `scrollIntoView` options object as `true`;
-  `src/polyfills.ts` fixes it, so never bypass or reimplement that call.
+  `package.json`).
 - Only the surface that owns the keys shows a focus ring. Every surface
   owns its focus through a scope on the `Focus` owner stack
   (`src/navigation/focus-scope.ts`): the scope tracks its focused
@@ -40,42 +38,43 @@ id `com.1010010.iptv`; targets webOS 4+ (Chromium 53).
   scope at the right `Tier`, which both routes keys and picks the ring: a
   prompt pushes itself while shown (as `ConfirmationPrompt` does). Its id,
   and the modes of a scope that shows different surfaces by turns, go in
-  `src/navigation/scope-ids.ts`; the `ui-design` skill covers the sweep
-  and fuzz coverage each then needs. A
-  pushed modal keeps the pointer's hover outside it from the surfaces below.
-  A `SpatialNav` only picks and hands its pick to its scope; it never
-  paints. ESLint keeps the class behind
+  `src/navigation/scope-ids.ts`. A pushed modal keeps the pointer's hover
+  outside it from the surfaces below. A `SpatialNav` only picks and hands
+  its pick to its scope; it never paints. ESLint keeps the class behind
   `setRing()`/`ringsIn()`; the only `focus/*` disable is the player OSD's
-  activity listener. Every E2E test fails when a key press
-  leaves two rings on screen. Hover never moves the keys, except that
-  the tab bar releases them to hovered
-  content; after a pointer tab click, `FocusRing.defer()` keeps the
-  content's ring hidden and the first key only shows it.
-- `bundled-service/` runs on Node.js 0.12.2: ES5/CommonJS, newer Node APIs
-  via `compat.ts`, and `npm run service:smoke` after any change. Read
+  activity listener. Every E2E test fails when a key press leaves two
+  rings on screen. Hover never moves the keys, except that the tab bar
+  releases them to hovered content; after a pointer tab click,
+  `FocusRing.defer()` keeps the content's ring hidden and the first key
+  only shows it.
+- `bundled-service/` targets Node.js 16.19.1+ (ES2021/CommonJS). Run
+  `npm run service:smoke` after any change. Read
   `bundled-service/AGENTS.md` before changing the service or its Luna/HTTP
-  contract (`setup-client.ts`, `upload-client.ts`, reminder delivery).
-- After installing on a TV, cold-restart the app (`build.sh --install`);
-  a plain relaunch keeps running the old bundle.
-- Commit only when asked, and only through the `commit` skill.
+  contract (`setup-client.ts`, `manifest-service.ts`, `proxy-service.ts`,
+  reminder delivery, aspect ratio).
+- After installing on a TV, cold-restart the app (`build.sh --install` or
+  `scripts/deploy-tv.sh <tv-ip> --launch`); a plain relaunch keeps running
+  the old bundle.
 
 ## Commands
 
 ```bash
-npm install                    # setup
-npm run typecheck              # tsc --noEmit (strict)
-npm run typecheck:tests        # unit, service, E2E tests (tsconfig.test.json)
-npm run typecheck:all          # app + tests + service typecheck
-npm run lint                   # stylelint + eslint Chromium 53 compat gate
-npm run build                  # typecheck + esbuild bundle into dist/
-npm run preview                # build + serve dist/ at http://localhost:3000
-npm test                       # vitest run (unit/integration)
-npm run test:watch             # vitest watch
-npm run test:e2e               # Playwright, 2 projects (see legacy-engine)
-npm run test:all               # typecheck + lint + unit + e2e
-npm run service:smoke          # bundled service on real Node.js 0.12.2
-npm run service:smoke:matrix   # webOS 4-26 Node runtime matrix
-./build.sh [--install [device]]  # package the IPK (see webos-device)
+npm install                       # setup
+npm run typecheck                 # tsc --noEmit (strict)
+npm run typecheck:tests           # unit, service, E2E tests (tsconfig.test.json)
+npm run typecheck:all             # app + tests + service typecheck
+npm run lint                      # stylelint + eslint (Chromium 108 floor)
+npm run build                     # typecheck + esbuild bundle into dist/
+npm run preview                   # build + serve dist/ at http://localhost:3000
+npm test                          # vitest run (unit/integration)
+npm run test:watch                # vitest watch
+npm run test:e2e                  # Playwright (single chromium project)
+npm run test:fuzz                 # focus fuzz walk (FOCUS_FUZZ=1)
+npm run test:all                  # typecheck + lint + unit + e2e
+npm run service:smoke             # bundled service on Node.js 16.19.1
+npm run service:smoke:matrix      # Node.js 16.19.1 + 20.12.2 (webOS 24-26)
+./scripts/package-ipk.sh          # lint, build, smoke, IPK via npx
+./build.sh [--install [device]]   # package IPK with global ares-package
 ```
 
 Run a single test by file or name:
@@ -90,13 +89,14 @@ and `tsc` strictness are real gates.
 
 ## CI
 
-`.github/workflows/build.yml` runs a `check` job (`typecheck:all` —
-app, `tests`, and `service`; `npm run lint` and the
-compat gate; `vitest run`) in parallel with sharded Playwright `e2e`
-jobs (main shards plus separate shards for the slow `@sweep` navigation
-sweeps); once both pass, `package` runs the esbuild bundle,
-`service:smoke:matrix`, and packages the IPK. Pushes/PRs to `main`
-build; tagged `v*` pushes publish a GitHub release with the `.ipk`.
+`.github/workflows/build.yml` runs a `check` job (`typecheck:all`,
+`npm run lint`, and `vitest run`) in parallel with 4 sharded Playwright
+`e2e` jobs on the single `chromium` project (`main-1`, `main-2`,
+`sweep-1`, `sweep-2`); once both pass, `package` runs the esbuild bundle,
+`service:smoke:matrix` (Node.js 16.19.1 and 20.12.2), and packages the
+IPK. Pushes/PRs to `main` build; tagged `v*` pushes publish a GitHub
+release with the `.ipk`. Service runtimes are cached under
+`~/.cache/strimmi/node-runtimes`.
 
 ## Versioning
 
@@ -113,67 +113,69 @@ build constant; `scripts/sync-version.mjs` runs on `npm version`.
   `src/types.ts`); `App.handleKey` dispatches to the active view's
   `handleAction`.
 - **Views** are plain `<div>`s in `index.html` (`channels`, `player`, `epg`,
-  `settings`, `loading`, plus the Xtream `movies`/`series` catalogs and
-  `search`) toggled with `show`/`hide` from `src/utils/dom.ts`.
-- **Sections & Xtream catalog** — a persistent `TabBar`
-  (`src/components/tab-bar.ts`) docks the **Live / Guide / Movies / Series /
-  Settings / Search** sections and hosts the multi-account avatar switcher
-  (`account-switcher.ts`); `App` owns section switching. Movies/Series
-  (`movies.ts`, `series.ts`) share the browse/grid/detail machinery in
-  `CatalogView` (`catalog-view.ts`) over the per-account `xtream-catalog`
-  cache, with a **Continue Watching** resume rail. `search.ts` ranks
-  channels, programs, movies, and series in one view. Movies/Series require
-  an Xtream account; M3U-only setups see Live/Guide/Settings/Search.
+  `settings`, `loading`, and `search`) toggled with `show`/`hide` from
+  `src/utils/dom.ts`.
+- **Sections** — a persistent `TabBar` (`src/components/tab-bar.ts`) docks
+  **Guide / Settings / Search** (`App` owns section switching). On startup
+  the app resumes the last watched channel when available; Back from the
+  player returns to the Guide with a persistent 480x270 live PiP cutout
+  shared between Guide and Settings. `search.ts` ranks channels and
+  programs in one view.
 - **Components** (`src/components/`) own a DOM subtree and re-render through
   `morph()` (`src/utils/morph.ts`), a keyed in-place reconciler fed by the
   `html` tagged template. Reused nodes keep listeners, focus, and scroll, so
   list items carry a stable `data-key`, and so does any sibling that comes
   and goes beside a scroller: unkeyed nodes pair in order by tag, so an
-  unkeyed sibling appearing would take the scroller's node. Build a `Safe` with `` html`…` `` and
-  pass it to `morph`; bind listeners once (delegated), not per render.
-  `Player` delegates media loading and desktop hls.js/mpegts.js/Shaka access
-  to `PlayerPipeline` (`player-pipeline.ts`) and audio/subtitle state to
-  `PlayerTracks` (`player-tracks.ts`). A desktop MSE library owns its own
-  tracks behind the `MseEngine` adapters in `src/components/mse/`
-  (`isMseActive()`); on webOS everything plays natively, DASH included — see
+  unkeyed sibling appearing would take the scroller's node. Build a `Safe`
+  with `` html`…` `` and pass it to `morph`; bind listeners once
+  (delegated), not per render. `Player` delegates media loading and
+  desktop hls.js/mpegts.js/Shaka access to `PlayerPipeline`
+  (`player-pipeline.ts`) and audio/subtitle state to `PlayerTracks`
+  (`player-tracks.ts`). A desktop MSE library owns its own tracks behind
+  the `MseEngine` adapters in `src/components/mse/` (`isMseActive()`); on
+  webOS clear and PlayReady play natively, while Widevine and ClearKey load
+  the lazy `shaka-player` `5.4.0+` DASH-only bundle — see
   `docs/mpeg-dash.md`.
 - **Services** (`src/services/`) expose facades such as `PlaylistService`,
-  `EpgService`, `StorageService`, `SetupClient`, `UploadClient`, and
-  `ReminderService`. `StorageService` keeps boot-critical configuration under
-  `iptv_` localStorage keys and fronts durable user records from
-  `idb-user-data`; `idb-cache` owns disposable IndexedDB data and
-  `idb-database` owns the shared schema/transactions. A localStorage quota
-  error evicts parsed-playlist and stream-MIME caches before retrying.
-  `ReminderService` stores reminders, schedules an Activity Manager callback
-  per reminder, and resolves a launch param back to a channel. Xtream access
-  goes through `createXtreamClient` and the IndexedDB-backed `xtream-catalog`
-  cache; `hls-subtitles` and `dash-subtitles` back live subtitle rendering.
+  `EpgService`, `StorageService`, `SetupClient`, `ReminderService`,
+  `ManifestService`, `ProxyService`, `AspectRatio`, and
+  `BundledServiceLifecycle`. `StorageService` keeps boot-critical
+  configuration under `iptv_` localStorage keys and fronts durable user
+  records from `idb-user-data`; `idb-cache` owns disposable IndexedDB data
+  and `idb-database` owns the shared schema/transactions (`DB_VERSION = 8`
+  is kept intact across releases; do not drop object stores without a
+  planned migration). A localStorage quota error evicts parsed-playlist
+  and stream-MIME caches before retrying. `ReminderService` stores
+  reminders, schedules an Activity Manager callback per reminder, and
+  resolves a launch param back to a channel. `hls-subtitles` and
+  `dash-subtitles` back live subtitle rendering.
 - **Navigation** (`src/navigation/`) — `SpatialNav` does geometric D-pad
   focus among `[data-focusable]` elements (grouped by
   `[data-nav-container]`); `KeyHandler` also wires pointer/Magic Remote and
   desktop mouse/wheel input. `Focus` scopes (`focus-scope.ts`) own the
   keys and paint the owner's ring by `data-key`, repainting it after every
   `morph()`; `FocusRing` (`focus-ring.ts`) shows only the owner's ring and
-  marks the owner root `data-ring-owner` and `data-focus-scope` and
-  the hover target `data-ring-hover`, which the E2E ring audit reads.
-  `InputMode` (`input-mode.ts`) is the keys/pointer mode, written only
-  by `KeyHandler`.
+  marks the owner root `data-ring-owner` and `data-focus-scope` and the
+  hover target `data-ring-hover`, which the E2E ring audit reads.
+  `InputMode` (`input-mode.ts`) is the keys/pointer mode, written only by
+  `KeyHandler`.
 - **Parsers** (`src/parsers/`) — `parseM3U` / `parseXMLTV` are pure
   functions; keep them tolerant of messy real-world feeds.
 - **Config** (`src/config.ts`) — `CONFIG` holds key codes, refresh
   intervals, and player/EPG/storage constants. Prefer it over magic numbers.
-- **Bundled service** (`bundled-service/`) — Node.js 0.12.2 CommonJS service
-  `com.1010010.iptv.service` for LAN setup/uploads, the phone remote
-  relay (`src/services/companion/` in the app), dev-mode reminder
-  alerts, the Luna path's header-carrying manifest fetch, the Local
-  proxy that plays header channels over loopback, and the TV's per-app
-  aspect ratio, which settingsservice denies the app itself. See
+- **Bundled service** (`bundled-service/`) — Node.js 16.19.1+ ES2021
+  CommonJS service `com.1010010.iptv.service` for on-demand LAN M3U/XMLTV
+  setup (port 16888 stays closed except when opened from Settings ->
+  Sources), dev-mode reminder alerts, the Luna path's header-carrying
+  manifest fetch, the Local proxy that plays header channels over loopback,
+  and the TV's per-app aspect ratio (settingsservice / videooutput). See
   `bundled-service/AGENTS.md` and `docs/http-header-playback.md`.
-- **Shared** (`shared/`) — the contracts and helpers that at least two of
-  the app, the bundled service, and the phone page use: routes, setup,
-  upload, reminder, aspect ratio, phone remote, and volume messages, plus
-  the locale table and AI server URLs. A file there imports only its
-  siblings and stays ES5; the service compiles it through the
+- **Shared** (`shared/`) — the contracts and helpers that the app, the
+  bundled service, and the phone page share: `aspect.ts`,
+  `connection-policy.ts`, `locales.ts`, `media-info.ts`, `reminder.ts`,
+  `routes.ts`, `setup.ts`, and `subtitle-languages.ts`. A file there
+  imports only its siblings and stays compatible with Chromium 108 and
+  Node.js 16.19.1+; the service compiles it through the
   `bundled-service/src/shared` symlink. Import from it rather than
   redeclaring a wire type, route, or method name.
 
@@ -188,14 +190,6 @@ build constant; `scripts/sync-version.mjs` runs on `npm version`.
   (auto-escapes); wrap only genuinely trusted markup in `raw(...)`. A URL in
   a CSS `url('…')` also goes through `cssUrl()`: the escaper's entities are
   decoded before CSS parses the string. E2E tests guard this.
-- **AI calls send plain text.** Requests to the model (`src/services/llm/`)
-  carry only the words to transform (subtitle lines, titles, descriptions,
-  names), never markup or file formats; the app splits and rebuilds any
-  format itself. Treat replies as untrusted plain text: validate them
-  strictly (numbered lines, a JSON schema with allowed values) and fall
-  back to the original or a simplified result on any mismatch. Inline
-  markers, such as ASS translation's mid-line style tags, are allowed only
-  where a mismatch falls back safely.
 - **TS strictness.** `strict`, `noUnusedLocals`, `noUnusedParameters`,
   `noImplicitReturns` are on — unused symbols fail `typecheck`/CI.
 - **Tests** are colocated as `*.test.ts`. Vitest defaults to `node`;
@@ -265,7 +259,6 @@ build constant; `scripts/sync-version.mjs` runs on `npm version`.
   `key=value` fields (never URLs, credentials, or M3U/XMLTV text), and
   assert each event in a test.
 - **Done** means `npm run typecheck`, `npm run typecheck:tests`,
-  `npm run lint`, and the relevant tests pass. Then run the
-  `feature-review` skill for any finished feature.
-- **Git:** commit directly to `main`, only when asked, via the `commit`
-  skill — scoped tests first, user-approved message, lines ≤ 72, no trailers.
+  `npm run lint`, and the relevant tests pass.
+- **Git:** commit directly to `main`, only when asked, with lines ≤ 72,
+  no trailers.

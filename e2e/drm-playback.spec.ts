@@ -173,6 +173,14 @@ const WIDEVINE_M3U = [
   DASH_URL,
 ].join('\n');
 
+const STOP = 413;
+
+function pressStop(page: Page): Promise<void> {
+  return page.evaluate((keyCode) => {
+    document.dispatchEvent(new KeyboardEvent('keydown', { keyCode, bubbles: true }));
+  }, STOP);
+}
+
 for (const drm of [
   { label: 'Widevine', keySystem: 'com.widevine.alpha', scheme: 'edef8ba9-79d6-4ace-a3c8-27dcd51d21ed' },
   { label: 'ClearKey', keySystem: 'org.w3.clearkey', scheme: 'e2719d58-a985-b3c9-781a-b030af78d30e' },
@@ -205,7 +213,7 @@ for (const drm of [
       expect(licenses).toEqual(['v']);
       await expect(page.locator('#video-player source')).toHaveCount(0);
       await dismissPlayerOsd(page);
-      await page.keyboard.press('Escape');
+      await pressStop(page);
       await liveLoaded(page);
       await page.waitForFunction(() => (window as unknown as {
         __shakaE2E: { destroyed: boolean };
@@ -223,7 +231,7 @@ for (const drm of [
     });
     await startDash(page, playlist + '\n#EXTINF:-1 tvg-id="ch2",Track 2\nhttp://host/b.mpd');
     await expect(page.locator('#player-osd .osd-message')).toContainText('error', { ignoreCase: true });
-    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('PageUp');
     await expect(page.locator('#player-osd .osd-channel-name')).toHaveText('Track 2');
     await expect(page.locator('#video-player source')).toHaveCount(0);
     expect(await page.evaluate(() => (window as unknown as {
@@ -653,7 +661,7 @@ test.describe('PlayReady native webOS contract (no browser decryption)', () => {
         __playReadyE2EControl: { rights(contentId: string): void };
       }).__playReadyE2EControl.rights(contentId), contentId);
       await expect(page.locator('#player-osd')).toContainText('error', { ignoreCase: true });
-      await page.keyboard.press('ArrowUp');
+      await page.keyboard.press('PageUp');
       await expect(page.locator('#video-player source')).toHaveAttribute('src', 'http://host/b.mpd');
       expect(errors).toHaveLength(1);
       expect((await playReadyProbe(page)).cancelledRights).toBe(1);
@@ -669,13 +677,13 @@ test.describe('PlayReady native webOS contract (no browser decryption)', () => {
   }
 
   for (const hold of ['load', 'sendDrmMessage'] as const) {
-    test(`Back cancels pending ${hold} and a late response cannot restart playback`, async ({ page }) => {
+    test(`Stop cancels pending ${hold} and a late response cannot restart playback`, async ({ page }) => {
       await installPlayReadyLuna(page, { hold });
       await startDash(page, customPlaylist, mpd);
       await expect.poll(async () => (await playReadyProbe(page)).pending).toBe(1);
       await expect(page.locator('#video-player source')).toHaveCount(0);
       await dismissPlayerOsd(page);
-      await page.keyboard.press('Escape');
+      await pressStop(page);
       await liveLoaded(page);
       await finishPlayReadyRequest(page);
       await expect.poll(async () => (await playReadyProbe(page)).calls

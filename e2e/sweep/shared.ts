@@ -110,7 +110,7 @@ export async function opened(page: Page, s: Screen): Promise<void> {
     .toBe(s.scope);
 }
 
-export async function openTab(page: Page, section: 'epg' | 'settings' | 'movies' | 'series' | 'search'): Promise<void> {
+export async function openTab(page: Page, section: 'epg' | 'settings' | 'search'): Promise<void> {
   await page.goto('/');
   await liveLoaded(page);
   await enterTab(page, section);
@@ -118,8 +118,8 @@ export async function openTab(page: Page, section: 'epg' | 'settings' | 'movies'
 
 export const channelKey = (url: string): string => channelKeyOf({ url } as Channel);
 
-// M3U playlists in place of the Xtream account, each the first `per` of the
-// shared channels, and the shared guide as a manual source.
+// Multiple M3U playlists, each the first `per` of the shared channels, and
+// the shared guide as a manual source.
 export async function seedM3u(page: Page, playlists: number, per: number): Promise<void> {
   const playlist = channelPlaylist(per, { name: (i) => `${i % 20 === 1 ? 'One' : 'Ch'} ${i}` });
   await page.route('**/list*.m3u', (r) => r.fulfill({ status: 200, contentType: 'application/x-mpegurl', body: playlist }));

@@ -28,13 +28,12 @@ body:
       options:
         - Live TV
         - Guide and EPG
-        - Movies and series
         - Playback
         - Audio and subtitles
         - Search
-        - Playlists and accounts
+        - Playlists
         - Settings
-        - LAN setup and uploads
+        - LAN setup
         - Accessibility
         - Other
     validations:

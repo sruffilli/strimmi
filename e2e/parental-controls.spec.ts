@@ -10,11 +10,8 @@ import {
   routePlaylist,
   seedPlaylist,
   scrollAndRender,
-  afterQueuedTasks,
 } from './helpers';
 import type { Page } from '@playwright/test';
-import { startFaultServer } from './fixtures/fault-server';
-import { XtreamReferenceServer } from './fixtures/xtream-reference-server';
 
 async function openManagerWithNewPin(page: Page): Promise<void> {
   await neuterVideo(page);
@@ -37,60 +34,14 @@ async function openManagerWithNewPin(page: Page): Promise<void> {
   await expect(page.locator('#view-parental-controls')).toBeVisible();
 }
 
-async function seedVodAccount(page: Page): Promise<void> {
-  const streams = [
-    { stream_id: 10, name: 'Movie One', stream_icon: '', container_extension: 'mp4', category_id: '1' },
-    { stream_id: 20, name: 'Movie Two', stream_icon: '', container_extension: 'mp4', category_id: '2' },
-  ];
-  await page.route('**/get.php*', route =>
-    route.fulfill({ status: 200, contentType: 'application/x-mpegurl', body: '#EXTM3U\n' }));
-  await page.route('**/xmltv.php*', route =>
-    route.fulfill({ status: 200, contentType: 'application/xml', body: '<tv></tv>' }));
-  await page.route('**/player_api.php*', route => {
-    const url = new URL(route.request().url());
-    const action = url.searchParams.get('action');
-    const category = url.searchParams.get('category_id');
-    const json = (body: unknown) =>
-      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
-    if (action === 'get_vod_categories') {
-      return json([{ category_id: '1', category_name: 'Cat A' }, { category_id: '2', category_name: 'Cat B' }]);
-    }
-    if (action === 'get_vod_streams') {
-      return json(streams.filter(item => !category || item.category_id === category));
-    }
-    return json(action ? [] : {});
-  });
-  await page.addInitScript(() => {
-    localStorage.setItem('iptv_playlists', JSON.stringify([
-      { id: 'x1', name: 'X Account', url: 'http://host.example.com:8080',
-        source: 'xtream', xtream: { username: 'u', password: 'p' } },
-    ]));
-  });
-}
-
-async function routeVodCatalog(
+async function routeLiveCatalog(
   page: Page,
-  categories: Array<{ category_id: string; category_name: string }>,
-  streams: (category: string | null) => unknown[],
+  channels: Array<{ name: string; group: string }>,
 ): Promise<void> {
-  await page.route('**/get.php*', route =>
-    route.fulfill({ status: 200, contentType: 'application/x-mpegurl', body: '#EXTM3U\n' }));
-  await page.route('**/xmltv.php*', route =>
-    route.fulfill({ status: 200, contentType: 'application/xml', body: '<tv></tv>' }));
-  await page.route('**/player_api.php*', route => {
-    const url = new URL(route.request().url());
-    const action = url.searchParams.get('action');
-    const body = action === 'get_vod_categories' ? categories
-      : action === 'get_vod_streams' ? streams(url.searchParams.get('category_id'))
-        : action ? [] : {};
-    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
-  });
-  await page.addInitScript(() => {
-    localStorage.setItem('iptv_playlists', JSON.stringify([
-      { id: 'x1', name: 'X Account', url: 'http://host.example.com:8080',
-        source: 'xtream', xtream: { username: 'u', password: 'p' } },
-    ]));
-  });
+  const m3u = ['#EXTM3U', ...channels.map((ch, i) =>
+    `#EXTINF:-1 tvg-id="c${String(i)}" group-title="${ch.group}",${ch.name}\nhttp://streams.example.com/c${String(i)}.m3u8`)].join('\n');
+  await routePlaylist(page, m3u);
+  await seedPlaylist(page);
 }
 
 async function createPinFromSettings(page: Page): Promise<void> {
@@ -423,255 +374,6 @@ test('locks and unlocks everything in a group from the item column', async ({ pa
   await expect(items.locator('.parental-exception')).toHaveCount(0);
 });
 
-test('shows only the selected account, and its avatar switches the whole app', async ({ page }) => {
-  await seedVodAccount(page);
-  const live = (name: string, group: string) =>
-    `#EXTM3U\n#EXTINF:-1 group-title="${group}",${name}\nhttp://streams.example.com/${name.replace(/ /g, '')}.m3u8\n`;
-  await page.route('**/get.php*', route => route.fulfill({
-    status: 200,
-    contentType: 'application/x-mpegurl',
-    body: route.request().url().includes('username=v') ? live('Y One', 'Y Group') : live('X One', 'X Group'),
-  }));
-  await page.route('**/list.m3u', route =>
-    route.fulfill({ status: 200, contentType: 'application/x-mpegurl', body: live('L One', 'L Group') }));
-  // No live catalog: every channel the playlist lists stays.
-  await page.route(url => url.pathname.endsWith('/player_api.php')
-    && url.searchParams.get('action') === 'get_live_streams', route =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }));
-  await page.addInitScript(() => {
-    const playlists = JSON.parse(localStorage.getItem('iptv_playlists') ?? '[]');
-    playlists.unshift({ id: 'm1', name: 'List', url: 'http://host.example.com/list.m3u', source: 'url' });
-    playlists.push({ id: 'x2', name: 'Y Account', url: 'http://host.example.com:8080',
-      source: 'xtream', xtream: { username: 'v', password: 'q' } });
-    localStorage.setItem('iptv_playlists', JSON.stringify(playlists));
-  });
-  const events: string[] = [];
-  page.on('console', msg => events.push(msg.text()));
-  await page.goto('/');
-  await liveLoaded(page);
-  await createPinFromSettings(page);
-
-  const view = page.locator('#view-parental-controls');
-  const playlists = view.locator('.parental-column-source [data-parental-source]');
-  const groups = view.locator('[data-parental-group]');
-  await expect(playlists).toHaveText([/List/, /X Account/]);
-  await expect(view.locator('.parental-account-name')).toHaveText('X Account');
-
-  // The header rule ends on the groups column's divider, clear of the avatar.
-  const edges = await view.evaluate((root) => ({
-    rule: root.querySelector('.parental-heading')!.getBoundingClientRect().right,
-    divider: root.querySelectorAll('.parental-column')[2]!.getBoundingClientRect().left,
-  }));
-  expect(Math.abs(edges.rule - edges.divider)).toBeLessThanOrEqual(1);
-
-  await playlists.filter({ hasText: 'X Account' }).click();
-  await expect(groups).toHaveText([/X Group/]);
-
-  await view.locator('.account-avatar').click();
-  await view.locator('.account-menu-item[data-account-id="x2"]').click();
-  await expect(view.locator('.account-menu')).toHaveCount(0);
-  await expect(view.locator('.parental-account-name')).toHaveText('Y Account');
-  await expect(playlists).toHaveText([/List/, /Y Account/]);
-  await expect(playlists.filter({ hasText: 'Y Account' })).toHaveClass(/\bactive\b/);
-  await expect(groups).toHaveText([/Y Group/]);
-  await expect(view).toBeVisible();
-  expect(events.filter(text => text.includes('event=xtream.account.switched')))
-    .toEqual([expect.stringContaining('reload=true relock=false')]);
-
-  // Movies has one source per account, so the playlist column goes away.
-  await view.locator('#parental-kind [data-value="vod"]').click();
-  await expect(view.locator('#parental-kind [data-value="vod"]')).toHaveClass(/\bactive\b/);
-  await expect(view.locator('.parental-column-source')).toHaveCount(0);
-  await expect(view.locator('.parental-column-group h3')).toHaveText('Categories');
-  await expect(groups.filter({ hasText: 'Cat A' })).toBeVisible();
-
-  // Back closes the menu without leaving the manager.
-  await view.locator('.account-avatar').click();
-  await expect(view.locator('.account-menu')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(view.locator('.account-menu')).toHaveCount(0);
-  await expect(view).toBeVisible();
-});
-
-test('lists a disabled account like a disabled playlist, without its catalogs', async ({ page }) => {
-  await seedVodAccount(page);
-  await page.addInitScript(() => {
-    const playlists = JSON.parse(localStorage.getItem('iptv_playlists') ?? '[]');
-    playlists.push({ id: 'x2', name: 'Y Account', url: 'http://host.example.com:8080',
-      source: 'xtream', xtream: { username: 'v', password: 'q' } });
-    playlists.push({ id: 'x3', name: 'Z Account', url: 'http://host.example.com:8080',
-      source: 'xtream', xtream: { username: 'w', password: 'r' }, enabled: false });
-    localStorage.setItem('iptv_playlists', JSON.stringify(playlists));
-  });
-  await page.goto('/');
-  await liveLoaded(page);
-  await createPinFromSettings(page);
-
-  const view = page.locator('#view-parental-controls');
-  const playlists = view.locator('.parental-column-source [data-parental-source]');
-  await expect(playlists).toHaveText([/X Account/, /Z Account/]);
-  await expect(playlists.filter({ hasText: 'Z Account' })).toContainText('Disabled');
-  await expect(playlists.filter({ hasText: 'X Account' })).not.toContainText('Disabled');
-
-  await view.locator('.account-avatar').click();
-  await expect(view.locator('.account-menu-item')).toHaveCount(2);
-  await expect(view.locator('.account-menu-item[data-account-id="x3"]')).toHaveCount(0);
-  await page.keyboard.press('Escape');
-
-  // Its playlist opens, but Movies stays the selected account's.
-  await playlists.filter({ hasText: 'Z Account' }).click();
-  await expect(playlists.filter({ hasText: 'Z Account' })).toHaveClass(/\bactive\b/);
-  await view.locator('#parental-kind [data-value="vod"]').click();
-  await expect(view.locator('.parental-account-name')).toHaveText('X Account');
-  await expect(view.locator('[data-parental-group]').filter({ hasText: 'Cat A' })).toBeVisible();
-});
-
-// Regression: a switch superseded by another ended the wait for the latest
-// one, and adopted its account from a half-loaded list, so a group that
-// arrived later was never locked.
-test('an account still loading after a superseded switch keeps late groups locked', async ({ page }) => {
-  const head = '#EXTM3U\n' + Array.from({ length: 3000 }, (_, i) =>
-    `#EXTINF:-1 group-title="Early",Early ${i}\nhttp://streams.example.com/e${i}.m3u8\n`).join('');
-  const body = head + '#EXTINF:-1 group-title="Late",Late One\nhttp://streams.example.com/late.m3u8\n';
-  const server = await startFaultServer((path) => {
-    if (path === '/get.php') {
-      return { headers: { 'content-type': 'application/x-mpegurl' }, body, stallAfterBytes: Buffer.byteLength(head) };
-    }
-    if (path === '/xmltv.php') return { headers: { 'content-type': 'application/xml' }, body: '<tv></tv>' };
-    return { headers: { 'content-type': 'application/json' }, body: '{}' };
-  });
-  let bravoCatalogs = 0;
-  let releaseBravo!: () => void;
-  const bravoGate = new Promise<void>(resolve => { releaseBravo = resolve; });
-  const live = (name: string, group: string) =>
-    `#EXTM3U\n#EXTINF:-1 group-title="${group}",${name}\nhttp://streams.example.com/${name.replace(/ /g, '')}.m3u8\n`;
-  // C's own server answers for it.
-  const examples = (url: URL) => url.hostname.endsWith('.example.com');
-  await page.route(url => examples(url) && url.pathname.endsWith('/get.php'), route => route.fulfill({
-    status: 200,
-    contentType: 'application/x-mpegurl',
-    body: route.request().url().includes('host2.example.com') ? live('B One', 'B Group') : live('A One', 'A Group'),
-  }));
-  await page.route(url => examples(url) && url.pathname.endsWith('/xmltv.php'), route =>
-    route.fulfill({ status: 200, contentType: 'application/xml', body: '<tv></tv>' }));
-  await page.route(url => examples(url) && url.pathname.endsWith('/player_api.php'), async route => {
-    const url = new URL(route.request().url());
-    // Bravo's live catalog stalls, so its load is still running at the switch.
-    if (url.hostname === 'host2.example.com' && url.searchParams.get('action') === 'get_live_streams') {
-      bravoCatalogs++;
-      await bravoGate;
-    }
-    await route.fulfill({ status: 200, contentType: 'application/json', body: '{}' }).catch(() => {});
-  });
-  await routeLiveManifest(page);
-  await page.addInitScript(() => {
-    if (localStorage.getItem('iptv_playlists')) return;
-    localStorage.setItem('iptv_playlists', JSON.stringify([
-      { id: 'x1', name: 'A Account', url: 'http://host.example.com:8080',
-        source: 'xtream', xtream: { username: 'u', password: 'p' } },
-      { id: 'x2', name: 'B Account', url: 'http://host2.example.com:8080',
-        source: 'xtream', xtream: { username: 'v', password: 'q' } },
-    ]));
-  });
-
-  try {
-    await page.goto('/');
-    await liveLoaded(page);
-    await createPinFromSettings(page);
-    // Added after the PIN, so it waits for the parent's review.
-    await page.evaluate((url) => {
-      const playlists = JSON.parse(localStorage.getItem('iptv_playlists') ?? '[]') as unknown[];
-      playlists.push({ id: 'x3', name: 'C Account', url, source: 'xtream', xtream: { username: 'w', password: 'r' } });
-      localStorage.setItem('iptv_playlists', JSON.stringify(playlists));
-    }, server.url(''));
-    await page.reload();
-    await liveLoaded(page);
-    await enterTab(page, 'settings');
-    await page.locator('#manage-parental-controls').click();
-    await page.locator('.parental-pin-prompt .parental-pin-input').fill('1234');
-
-    const view = page.locator('#view-parental-controls');
-    const groups = view.locator('[data-parental-group]');
-    await expect(groups).toHaveText([/A Group/]);
-    const pick = async (id: string): Promise<void> => {
-      await view.locator('.account-avatar').click();
-      await view.locator(`.account-menu-item[data-account-id="${id}"]`).click();
-      await expect(view.locator('.account-menu')).toHaveCount(0);
-    };
-    await pick('x2');
-    await expect.poll(() => bravoCatalogs).toBe(1);
-    // The switch stops Bravo's load, which ends while C's goes on.
-    const bravoEnded = page.waitForEvent('console', msg => msg.text().includes('[App] loadData:'));
-    await pick('x3');
-    await bravoEnded;
-    // The head of C's playlist has arrived.
-    await expect.poll(() => page.locator('.tab-bar-progress-fill').evaluate(
-      el => parseFloat((el as HTMLElement).style.transform.replace('scaleX(', '')) || 0)).toBeGreaterThan(0);
-    await afterQueuedTasks(page);
-    server.release();
-
-    await expect(groups).toHaveText([/Early/, /Late/]);
-    await expect(groups.filter({ hasText: 'Late' })).toContainText('Locked');
-    await expect(groups.filter({ hasText: 'Early' })).toContainText('Locked');
-  } finally {
-    releaseBravo();
-    await server.close();
-  }
-});
-
-test('the account menu opened from the D-pad shows one ring and Back returns it to the avatar', async ({ page }) => {
-  await seedVodAccount(page);
-  await page.addInitScript(() => {
-    const playlists = JSON.parse(localStorage.getItem('iptv_playlists') ?? '[]');
-    playlists.push({ id: 'x2', name: 'Y Account', url: 'http://host.example.com:8080',
-      source: 'xtream', xtream: { username: 'v', password: 'q' } });
-    localStorage.setItem('iptv_playlists', JSON.stringify(playlists));
-  });
-  await page.goto('/');
-  await createPinFromSettings(page);
-  await page.mouse.move(0, 0);
-
-  const view = page.locator('#view-parental-controls');
-  const avatar = view.locator('.account-avatar');
-  // Up from the group column to the header tabs, then Right to the account avatar.
-  for (let step = 0; step < 8 && !(await avatar.evaluate(el => el.classList.contains('focused'))); step++) {
-    await page.keyboard.press(step < 4 ? 'ArrowUp' : 'ArrowRight');
-  }
-  await expect(avatar).toHaveClass(/\bfocused\b/);
-
-  await page.keyboard.press('Enter');
-  await expect(view.locator('.account-menu')).toBeVisible();
-  await expect(view.locator('.focused')).toHaveCount(1);
-  await expect(view.locator('.account-menu-item.focused')).toHaveCount(1);
-
-  await page.keyboard.press('Escape');
-  await expect(view.locator('.account-menu')).toHaveCount(0);
-  await expect(avatar).toHaveClass(/\bfocused\b/);
-  await expect(view.locator('.focused')).toHaveCount(1);
-});
-
-test('closing the account menu with a click on the avatar lights the avatar under the pointer', async ({ page }) => {
-  await seedVodAccount(page);
-  await page.addInitScript(() => {
-    const playlists = JSON.parse(localStorage.getItem('iptv_playlists') ?? '[]');
-    playlists.push({ id: 'x2', name: 'Y Account', url: 'http://host.example.com:8080',
-      source: 'xtream', xtream: { username: 'v', password: 'q' } });
-    localStorage.setItem('iptv_playlists', JSON.stringify(playlists));
-  });
-  await page.goto('/');
-  await createPinFromSettings(page);
-
-  const view = page.locator('#view-parental-controls');
-  const avatar = view.locator('.account-avatar');
-  await avatar.click();
-  await expect(view.locator('.account-menu')).toBeVisible();
-  await avatar.click();
-  await expect(view.locator('.account-menu')).toHaveCount(0);
-
-  await expect(avatar).toHaveClass(/\bfocused\b/);
-  await expect(view.locator('.focused')).toHaveCount(1);
-});
-
 test('sets options and removes all locks from the Options tab', async ({ page }) => {
   await openManagerWithNewPin(page);
   const news = page.locator('[data-parental-group]').filter({ hasText: 'News' });
@@ -706,36 +408,6 @@ test('sets options and removes all locks from the Options tab', async ({ page })
 
   await page.locator('[data-parental-tab="rules"]').click();
   await expect(news.locator('.lock-badge')).not.toHaveClass(/is-locked/);
-});
-
-test('leaving the manager cancels its catalog loads', async ({ page }) => {
-  await seedVodAccount(page);
-  let release = () => {};
-  const held = new Promise<void>(resolve => { release = resolve; });
-  await page.route('**/player_api.php*', async route => {
-    if (new URL(route.request().url()).searchParams.get('action') !== 'get_vod_categories') {
-      return route.fallback();
-    }
-    await held;
-    await route.fallback().catch(() => {});
-  });
-  const aborted = page.waitForEvent('requestfailed', request =>
-    request.url().includes('get_vod_categories'));
-  await page.goto('/');
-  await enterTab(page, 'settings');
-  await page.locator('#manage-parental-controls').click();
-  const prompt = page.locator('.parental-pin-prompt');
-  await prompt.locator('.parental-pin-input').fill('1234');
-  await expect(prompt.locator('h2')).toContainText('Confirm');
-  await prompt.locator('.parental-pin-input').fill('1234');
-
-  const view = page.locator('#view-parental-controls');
-  await view.locator('#parental-kind [data-value="vod"]').click();
-  await expect(view.locator('#parental-kind [data-value="vod"]')).toHaveClass(/\bactive\b/);
-  await view.locator('[data-parental-back]').click();
-  await expect(view).toBeHidden();
-  await aborted;
-  release();
 });
 
 test('a reminder launch for a hidden locked channel asks for the PIN and plays', async ({ page }) => {
@@ -855,7 +527,8 @@ test('hides locked content until the manager is left with an unlock session', as
   await leaveLocked(page);
 
   await enterTab(page, 'epg');
-  const rows = page.locator('#view-epg .tl-row');
+  // Pooled free timeline rows stay in the DOM with visibility: hidden.
+  const rows = page.locator('#view-epg .tl-row:visible');
   await expect(rows.filter({ hasText: 'Channel Two' })).toBeVisible();
   await expect(rows.filter({ hasText: 'Channel One' })).toHaveCount(0);
 
@@ -927,99 +600,30 @@ test('changes the PIN from the Options tab', async ({ page }) => {
   await expect(page.locator('#view-parental-controls')).toBeVisible();
 });
 
-test('Xtream adult flags only suggest locks until the parent accepts them', async ({ page }) => {
-  const server = new XtreamReferenceServer('full');
-  await server.start();
-  try {
-    await neuterVideo(page);
-    await page.addInitScript(url => localStorage.setItem('iptv_playlists', JSON.stringify([{
-      id: 'x1', name: 'Account 1', source: 'xtream', url, xtream: { username: 'u1', password: 'p1' },
-    }])), server.origin);
-    await page.goto('/');
-    await liveLoaded(page);
-    await createPinFromSettings(page);
-    const view = page.locator('#view-parental-controls');
-    const group = (name: string) => view.locator('[data-parental-group]', { hasText: name });
-    await expect(group('Group 3').locator('.parental-suggested')).toBeVisible();
-    await expect(group('Group 3')).toContainText('Not locked');
-    await view.locator('#parental-kind [data-value="vod"]').click();
-    await expect(group('Group 3').locator('.parental-suggested')).toBeVisible();
-    await expect(group('Group 3')).toContainText('Not locked');
-    const movie = view.locator('[data-parental-item]', { hasText: 'Movie One' });
-    await expect(movie).toContainText('Not locked');
-    await view.locator('[data-parental-suggest]').click();
-    const review = page.locator('.suggestion-review');
-    await expect(review.locator('.suggestion-review-row')).toHaveCount(1);
-    await page.keyboard.press('Enter');
-    await expect(review.locator('.is-accepted')).toHaveCount(1);
-    await page.keyboard.press('Escape');
-    await expect(group('Group 3')).toContainText('Locked');
-  } finally {
-    await server.stop();
-  }
-});
-
-test('keeps a catalog category Partly locked after the manager is reopened', async ({ page }) => {
-  await neuterVideo(page);
-  await routeLiveManifest(page);
-  await seedVodAccount(page);
-  await page.goto('/');
-  await enterTab(page, 'settings');
-  const manage = page.locator('#manage-parental-controls');
-  const prompt = page.locator('.parental-pin-prompt');
-  await manage.click();
-  await prompt.locator('.parental-pin-input').fill('1234');
-  await expect(prompt.locator('h2')).toContainText('Confirm');
-  await prompt.locator('.parental-pin-input').fill('1234');
-
-  const view = page.locator('#view-parental-controls');
-  const group = (name: string) => view.locator('[data-parental-group]').filter({ hasText: name });
-  const openVod = async () => {
-    await view.locator('#parental-kind [data-value="vod"]').click();
-    await expect(group('Cat B')).toBeVisible();
-  };
-  await openVod();
-  await group('Cat B').click();
-  await group('Cat B').click();
-  const item = view.locator('[data-parental-item]').filter({ hasText: 'Movie Two' });
-  await expect(item).toContainText('Locked');
-  await item.click();
-  await expect(group('Cat B')).toContainText('Partly locked');
-
-  await leaveLocked(page);
-  await manage.click();
-  await prompt.locator('.parental-pin-input').fill('1234');
-  await openVod();
-  // Cat A is current, so only the stored rules can tell that Cat B is Partly locked.
-  await expect(group('Cat A')).toHaveClass(/\bactive\b/);
-  await expect(group('Cat B')).toContainText('Partly locked');
-});
-
 test('the D-pad walks a long list while only nearby rows are mounted', async ({ page }) => {
-  const streams = Array.from({ length: 200 }, (_, index) => ({
-    stream_id: index + 1, name: `Movie ${index}`, stream_icon: '', container_extension: 'mp4', category_id: '1',
+  const channels = Array.from({ length: 200 }, (_, index) => ({
+    name: `Channel ${index}`, group: 'Cat A',
   }));
   await neuterVideo(page);
   await routeLiveManifest(page);
-  await routeVodCatalog(page, [{ category_id: '1', category_name: 'Cat A' }], () => streams);
+  await routeLiveCatalog(page, channels);
   await page.goto('/');
   await createPinFromSettings(page);
 
   const view = page.locator('#view-parental-controls');
-  await view.locator('#parental-kind [data-value="vod"]').click();
   const category = view.locator('[data-parental-group]').filter({ hasText: 'Cat A' });
   await category.click();
   const items = view.locator('[data-parental-item]');
-  await expect(items.first()).toContainText('Movie 0');
+  await expect(items.first()).toContainText('Channel 0');
   await page.keyboard.press('ArrowRight');
-  await expect(view.locator('[data-parental-item].focused')).toContainText('Movie 0');
+  await expect(view.locator('[data-parental-item].focused')).toContainText('Channel 0');
 
   for (let step = 0; step < 40; step++) await page.keyboard.press('ArrowDown');
   const focused = view.locator('[data-parental-item].focused');
   await expect(focused).toHaveAttribute('data-parental-item', '40');
   await expect(focused).toBeInViewport();
   expect(await items.count()).toBeLessThan(60);
-  await expect(items.filter({ hasText: /^Movie 0\b/ })).toHaveCount(0);
+  await expect(items.filter({ hasText: /^Channel 0\b/ })).toHaveCount(0);
 
   await page.keyboard.press('Enter');
   await expect(focused).toContainText('Not locked');
@@ -1028,24 +632,23 @@ test('the D-pad walks a long list while only nearby rows are mounted', async ({ 
 
   for (let step = 0; step < 40; step++) await page.keyboard.press('ArrowUp');
   await expect(view.locator('[data-parental-item].focused')).toHaveAttribute('data-parental-item', '0');
-  await expect(items.first()).toContainText('Movie 0');
+  await expect(items.first()).toContainText('Channel 0');
 });
 
 for (const key of ['ArrowLeft', 'Enter'] as const) {
   test(`${key} acts from a focused row that a wheel scroll unmounted`, async ({ page }) => {
-    const streams = Array.from({ length: 200 }, (_, index) => ({
-      stream_id: index + 1, name: `Movie ${index}`, stream_icon: '', container_extension: 'mp4', category_id: '1',
+    const channels = Array.from({ length: 200 }, (_, index) => ({
+      name: `Channel ${index}`, group: 'Cat A',
     }));
     await neuterVideo(page);
     await routeLiveManifest(page);
-    await routeVodCatalog(page, [{ category_id: '1', category_name: 'Cat A' }], () => streams);
+    await routeLiveCatalog(page, channels);
     await page.goto('/');
     await createPinFromSettings(page);
 
     const view = page.locator('#view-parental-controls');
-    await view.locator('#parental-kind [data-value="vod"]').click();
     await view.locator('[data-parental-group]').filter({ hasText: 'Cat A' }).click();
-    await expect(view.locator('[data-parental-item]').first()).toContainText('Movie 0');
+    await expect(view.locator('[data-parental-item]').first()).toContainText('Channel 0');
     await page.mouse.move(0, 0);
     // First key unconceals the clicked group; second Right enters the items column.
     await page.keyboard.press('ArrowRight');
@@ -1067,19 +670,18 @@ for (const key of ['ArrowLeft', 'Enter'] as const) {
 }
 
 test('the D-pad resumes from a row that a wheel scroll unmounted', async ({ page }) => {
-  const streams = Array.from({ length: 200 }, (_, index) => ({
-    stream_id: index + 1, name: `Movie ${index}`, stream_icon: '', container_extension: 'mp4', category_id: '1',
+  const channels = Array.from({ length: 200 }, (_, index) => ({
+    name: `Channel ${index}`, group: 'Cat A',
   }));
   await neuterVideo(page);
   await routeLiveManifest(page);
-  await routeVodCatalog(page, [{ category_id: '1', category_name: 'Cat A' }], () => streams);
+  await routeLiveCatalog(page, channels);
   await page.goto('/');
   await createPinFromSettings(page);
 
   const view = page.locator('#view-parental-controls');
-  await view.locator('#parental-kind [data-value="vod"]').click();
   await view.locator('[data-parental-group]').filter({ hasText: 'Cat A' }).click();
-  await expect(view.locator('[data-parental-item]').first()).toContainText('Movie 0');
+  await expect(view.locator('[data-parental-item]').first()).toContainText('Channel 0');
   await page.keyboard.press('ArrowRight');
   for (let step = 0; step < 5; step++) await page.keyboard.press('ArrowDown');
   await expect(view.locator('[data-parental-item].focused')).toHaveAttribute('data-parental-item', '5');
@@ -1095,19 +697,18 @@ test('the D-pad resumes from a row that a wheel scroll unmounted', async ({ page
 });
 
 test('a focused row scrolled away and back by the wheel still shows its ring', async ({ page }) => {
-  const streams = Array.from({ length: 200 }, (_, index) => ({
-    stream_id: index + 1, name: `Movie ${index}`, stream_icon: '', container_extension: 'mp4', category_id: '1',
+  const channels = Array.from({ length: 200 }, (_, index) => ({
+    name: `Channel ${index}`, group: 'Cat A',
   }));
   await neuterVideo(page);
   await routeLiveManifest(page);
-  await routeVodCatalog(page, [{ category_id: '1', category_name: 'Cat A' }], () => streams);
+  await routeLiveCatalog(page, channels);
   await page.goto('/');
   await createPinFromSettings(page);
 
   const view = page.locator('#view-parental-controls');
-  await view.locator('#parental-kind [data-value="vod"]').click();
   await view.locator('[data-parental-group]').filter({ hasText: 'Cat A' }).click();
-  await expect(view.locator('[data-parental-item]').first()).toContainText('Movie 0');
+  await expect(view.locator('[data-parental-item]').first()).toContainText('Channel 0');
   await page.mouse.move(0, 0);
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
@@ -1129,16 +730,15 @@ test('a focused row scrolled away and back by the wheel still shows its ring', a
 });
 
 test('a scrolled-away first group still leads Up to Lock suggested', async ({ page }) => {
-  const categories = [{ category_id: '1', category_name: 'Adult' }].concat(Array.from(
-    { length: 60 }, (_, index) => ({ category_id: String(index + 2), category_name: `Cat ${index + 1}` })));
+  const channels = [{ name: 'Ch 0', group: 'Adult' }].concat(Array.from(
+    { length: 60 }, (_, index) => ({ name: `Ch ${index + 1}`, group: `Cat ${index + 1}` })));
   await neuterVideo(page);
   await routeLiveManifest(page);
-  await routeVodCatalog(page, categories, () => []);
+  await routeLiveCatalog(page, channels);
   await page.goto('/');
   await createPinFromSettings(page);
 
   const view = page.locator('#view-parental-controls');
-  await view.locator('#parental-kind [data-value="vod"]').click();
   await view.locator('[data-parental-group="1"]').click();
   // A resting cursor would hover-focus whatever row scrolls under it.
   await page.mouse.move(0, 0);
@@ -1157,22 +757,21 @@ test('a scrolled-away first group still leads Up to Lock suggested', async ({ pa
 });
 
 test('Down from a scrolled-away last item leaves the list as it would in view', async ({ page }) => {
-  const streams = Array.from({ length: 40 }, (_, index) => ({
-    stream_id: index + 1, name: `Movie ${index}`, stream_icon: '', container_extension: 'mp4', category_id: '1',
+  const channels = Array.from({ length: 40 }, (_, index) => ({
+    name: `Channel ${index}`, group: 'Cat A',
   }));
   await neuterVideo(page);
   await routeLiveManifest(page);
-  await routeVodCatalog(page, [{ category_id: '1', category_name: 'Cat A' }], () => streams);
+  await routeLiveCatalog(page, channels);
   await page.goto('/');
   await createPinFromSettings(page);
 
   const view = page.locator('#view-parental-controls');
   const list = view.locator('[data-parental-list="item"]');
   const last = view.locator('[data-parental-item="39"]');
-  await view.locator('#parental-kind [data-value="vod"]').click();
   await view.locator('[data-parental-group]').filter({ hasText: 'Cat A' }).click();
   await page.mouse.move(0, 0);
-  await expect(view.locator('[data-parental-item]').first()).toContainText('Movie 0');
+  await expect(view.locator('[data-parental-item]').first()).toContainText('Channel 0');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
   for (let step = 0; step < 39; step++) await page.keyboard.press('ArrowDown');
@@ -1193,39 +792,6 @@ test('Down from a scrolled-away last item leaves the list as it would in view', 
   }).toPass();
   await page.keyboard.press('ArrowDown');
   await expect.poll(focusedKey).toBe(inView);
-});
-
-test('an item listed in two categories marks the one it was last loaded in Partly locked', async ({ page }) => {
-  const shared = { stream_id: 10, name: 'Movie Shared', stream_icon: '', container_extension: 'mp4', category_id: '1' };
-  const byCategory: Record<string, unknown[]> = {
-    1: [shared, { ...shared, stream_id: 20, name: 'Movie One' }],
-    // Only the shared item, so reassigning it is the sole change to the item map.
-    2: [{ ...shared, category_id: '2' }],
-  };
-  await neuterVideo(page);
-  await routeLiveManifest(page);
-  await routeVodCatalog(page, [
-    { category_id: '1', category_name: 'Cat A' },
-    { category_id: '2', category_name: 'Cat B' },
-  ], category => (category ? byCategory[category] ?? [] : byCategory[1]));
-  await page.goto('/');
-  await createPinFromSettings(page);
-
-  const view = page.locator('#view-parental-controls');
-  const group = (name: string) => view.locator('[data-parental-group]').filter({ hasText: name });
-  await view.locator('#parental-kind [data-value="vod"]').click();
-  await expect(group('Cat A')).toHaveClass(/\bactive\b/);
-  const item = view.locator('[data-parental-item]').filter({ hasText: 'Movie Shared' });
-  await expect(item).toContainText('Not locked');
-  await item.click();
-  await expect(item).toContainText('Locked');
-  await expect(group('Cat A')).toContainText('Partly locked');
-
-  await group('Cat B').click();
-  await expect(view.locator('.parental-column-item h3')).toHaveText('Cat B');
-  await expect(view.locator('[data-parental-item]')).toHaveCount(1);
-  await expect(group('Cat B')).toContainText('Partly locked');
-  await expect(group('Cat A')).not.toContainText('Partly locked');
 });
 
 test('Reset App clears a forgotten PIN', async ({ page }) => {
@@ -1417,9 +983,10 @@ test('backgrounding closes the manager and restores concealment', async ({ page 
   });
 
   await enterTab(page, 'epg');
-  await expect(page.locator('#view-epg .tl-row').filter({ hasText: 'Channel Two' }))
+  // Pooled free timeline rows stay in the DOM with visibility: hidden.
+  await expect(page.locator('#view-epg .tl-row:visible').filter({ hasText: 'Channel Two' }))
     .toHaveCount(1);
-  await expect(page.locator('#view-epg .tl-row').filter({ hasText: 'Channel One' }))
+  await expect(page.locator('#view-epg .tl-row:visible').filter({ hasText: 'Channel One' }))
     .toHaveCount(0);
 
   await enterTab(page, 'settings');
@@ -1449,19 +1016,18 @@ async function hoverThenLeave(el: import('@playwright/test').Locator): Promise<v
 }
 
 test('a re-render keeps a pointer-hidden highlight hidden until the next key shows it', async ({ page }) => {
-  const streams = Array.from({ length: 200 }, (_, index) => ({
-    stream_id: index + 1, name: `Movie ${index}`, stream_icon: '', container_extension: 'mp4', category_id: '1',
+  const channels = Array.from({ length: 200 }, (_, index) => ({
+    name: `Channel ${index}`, group: 'Cat A',
   }));
   await neuterVideo(page);
   await routeLiveManifest(page);
-  await routeVodCatalog(page, [{ category_id: '1', category_name: 'Cat A' }], () => streams);
+  await routeLiveCatalog(page, channels);
   await page.goto('/');
   await createPinFromSettings(page);
   const view = page.locator('#view-parental-controls');
-  await view.locator('#parental-kind [data-value="vod"]').click();
   await view.locator('[data-parental-group]').filter({ hasText: 'Cat A' }).click();
   const item = (index: number) => view.locator(`[data-parental-item="${String(index)}"]`);
-  await expect(item(2)).toContainText('Movie 2');
+  await expect(item(2)).toContainText('Channel 2');
   // Park the real cursor the clicks left over the lists, or it hovers a row.
   await page.mouse.move(0, 0);
 
@@ -1626,74 +1192,26 @@ test('Lock now from the bar resumes Guide on a row still shown', async ({ page }
   await expect(page.locator('#view-epg .focused')).toBeInViewport();
 });
 
-test('the pointer on the account menu keeps one ring, and Back returns to the avatar', async ({ page }) => {
-  await seedVodAccount(page);
-  await page.route('**/list.m3u', route => route.fulfill({
-    status: 200,
-    contentType: 'application/x-mpegurl',
-    body: '#EXTM3U\n#EXTINF:-1 group-title="L Group",L One\nhttp://streams.example.com/l.m3u8\n',
-  }));
-  await page.addInitScript(() => {
-    const playlists = JSON.parse(localStorage.getItem('iptv_playlists') ?? '[]');
-    // Only the selected account shows, so the playlist column needs an M3U.
-    playlists.unshift({ id: 'm1', name: 'List', url: 'http://host.example.com/list.m3u', source: 'url' });
-    playlists.push({ id: 'x2', name: 'Y Account', url: 'http://host.example.com:8080',
-      source: 'xtream', xtream: { username: 'v', password: 'q' } });
-    localStorage.setItem('iptv_playlists', JSON.stringify(playlists));
-  });
-  await page.goto('/');
-  await createPinFromSettings(page);
-  const view = page.locator('#view-parental-controls');
-  const playlist = view.locator('.parental-column-source [data-parental-source]').first();
-  await expect(playlist).toBeVisible();
-  const hover = async (target: typeof playlist) => {
-    const box = (await target.boundingBox())!;
-    await page.mouse.move(box.x + box.width / 2 + 2, box.y + box.height / 2);
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  };
-
-  await view.locator('.account-avatar').click();
-  await expect(view.locator('.account-menu')).toBeVisible();
-  // The pointer crosses the list on its way back to the menu, which keeps
-  // the hover outside it dark.
-  await hover(playlist);
-  await expect(playlist).not.toHaveClass(/\bfocused\b/);
-  const bravo = view.locator('.account-menu-item[data-account-id="x2"]');
-  await hover(bravo);
-  await expect(bravo).toHaveClass(/\bfocused\b/);
-  await expect(playlist).not.toHaveClass(/\bfocused\b/);
-  await page.keyboard.press('ArrowUp');
-  await expect(view.locator('.account-menu-item[data-account-id="x1"]')).toHaveClass(/\bfocused\b/);
-  await expect(view.locator('.focused:not(.parental-account-slot)')).toHaveCount(1);
-
-  await page.keyboard.press('Escape');
-  await expect(view.locator('.account-menu')).toHaveCount(0);
-  await expect(view).toBeVisible();
-  await expect(view.locator('.account-avatar')).toHaveClass(/\bfocused\b/);
-  await expect(view.locator('.focused:not(.parental-account-slot)')).toHaveCount(1);
-});
-
-const AI_CATEGORIES = [
-  { category_id: '1', category_name: 'Adult' },
-  { category_id: '2', category_name: 'Cat Bravo' },
-  { category_id: '3', category_name: 'Cat Charlie' },
-  { category_id: '4', category_name: 'Cat Delta' },
+const SUGGESTION_GROUPS = [
+  { name: 'Ch 1', group: 'Adult' },
+  { name: 'Ch 2', group: 'Group Bravo' },
+  { name: 'Ch 3', group: 'Group Charlie' },
+  { name: 'Ch 4', group: 'Group Delta' },
 ];
 
-async function openVodRules(page: Page): Promise<void> {
+async function openLiveRules(page: Page): Promise<void> {
   await neuterVideo(page);
   await routeLiveManifest(page);
-  await routeVodCatalog(page, AI_CATEGORIES, () => []);
+  await routeLiveCatalog(page, SUGGESTION_GROUPS);
   await page.goto('/');
   await createPinFromSettings(page);
-  await page.locator('#view-parental-controls #parental-kind [data-value="vod"]').click();
   await expect(page.locator('#view-parental-controls [data-parental-group]')).toHaveCount(4);
 }
 
 test('without AI the suggestion row opens the review and nothing is sent', async ({ page }) => {
   const requests: string[] = [];
   page.on('request', request => { if (request.url().includes('ai.test')) requests.push(request.url()); });
-  await openVodRules(page);
+  await openLiveRules(page);
   const view = page.locator('#view-parental-controls');
   await expect(view.locator('[data-parental-ai]')).toHaveCount(0);
   await view.locator('[data-parental-suggest]').click();

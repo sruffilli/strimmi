@@ -3,7 +3,7 @@
   <h1>Strimmi</h1>
   <p>A 10-foot, M3U-only live TV fork of <a href="https://github.com/lennylxx/webos-iptv-player">lennylxx/webos-iptv-player</a> for LG webOS TVs, focused on a calm living-room interface, persistent picture-in-picture browsing, and live DVR timeshift.</p>
   <p>
-    <a href="#supported-webos-versions"><img src="https://img.shields.io/badge/webOS-4%2B-e6007e?logo=webos&logoColor=white" alt="webOS 4+"></a>
+    <a href="#supported-webos-versions"><img src="https://img.shields.io/badge/webOS-24%2B-e6007e?logo=webos&logoColor=white" alt="webOS 24+"></a>
     <a href="https://github.com/sruffilli/strimmi/releases/latest"><img src="https://img.shields.io/github/v/release/sruffilli/strimmi" alt="Latest release"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache--2.0-blue" alt="Apache-2.0 license"></a>
   </p>
@@ -32,7 +32,7 @@ Upstream packs a lot of features into a dense layout. This fork reworks the UI a
 - Cinema Obsidian 10-foot UI with solid high-contrast focus inversion, a 20px minimum font size floor, opaque on-TV OSD and drawer backgrounds, a wider 520px player menu, and 100% to 150% text-size layout invariants checked in E2E tests.
 - Guide-first navigation with the separate Live tab removed. On startup the app resumes your last channel when available, and pressing Back opens the Timeline Guide with a persistent 480x270 live PiP cutout in the top-right corner. Moving between Guide and Settings keeps the same video stream running without reloading, and the red now indicator sits above program blocks instead of disappearing behind them.
 - Live DVR timeshift and remote ergonomics. A local registry tracks live-DVR windows per channel (7-day TTL, 250-entry cap) so past programs in the Guide and Search offer direct start-of-program playback, the OSD adds previous and next program chapter buttons (`|◀` and `▶|`) with a `Start over` label while timeshifting, and D-pad Up/Down open and navigate the OSD controls instead of changing channels. Channel switching stays on CH+/CH- and the channel drawer.
-- M3U-only declutter. Xtream Codes accounts, Movies and Series VOD views, AI features, online subtitle search, the alternate Schedule guide layout, the custom theme editor, playback speed, the phone remote, and local `.m3u` uploads are removed. Settings drops from 9 categories down to 6.
+- M3U-only scope. Everything outside M3U playlists, XMLTV guides, live channels, catch-up, and live DVR is removed, trimming Settings down to 6 categories.
 - On-demand LAN setup server. Port 16888 stays closed during boot and normal playback. It starts only when you press `Start phone setup` under Settings -> Sources (to enter M3U and XMLTV URLs from a phone or computer) and stops automatically when you stop it, leave Settings, move to the background, or hit the 10-minute idle timer.
 
 ## Core features kept from upstream
@@ -41,9 +41,9 @@ Playback and platform support stay close to upstream:
 
 - Native webOS `<video>` pipeline with untouched HDR10, HLG, Dolby Vision, and Dolby Atmos passthrough (see [docs/native-vs-hls.js.md](docs/native-vs-hls.js.md) for why this fork avoids hls.js on TV hardware).
 - Multiple M3U/M3U8 playlists with automatic deduplication and per-source enable/disable toggles, plus automatic and manual XMLTV guides with per-source time offsets.
-- HLS, MPEG-TS, and MPEG-DASH playback, including native PlayReady and on-demand Shaka Widevine/ClearKey paths, plus custom HTTP headers from `#EXTVLCOPT`, `#KODIPROP`, `#EXTHTTP`, or pipe-suffix URLs.
+- HLS, MPEG-TS, and MPEG-DASH playback, including native PlayReady and on-demand Shaka (`5.4.0+`) Widevine/ClearKey paths, plus custom HTTP headers from `#EXTVLCOPT`, `#KODIPROP`, `#EXTHTTP`, or pipe-suffix URLs.
 - M3U catch-up (`default`, `append`, `shift`, `archive`, `timeshift`, `vod`, Flussonic, and `xc` formats), seek-bar thumbnail previews, A/V resync, and capped automatic playback recovery.
-- Parental controls with PIN locking, program reminders (still scheduled via Luna without keeping port 16888 bound), channel customization (reorder, hide, rename, regroup, favorites, XMLTV mapping, health check), built-in color themes, 80% to 150% text scaling, and 11 UI languages.
+- Parental controls with PIN locking, program reminders (still scheduled via Luna without keeping port 16888 bound), channel customization (reorder, hide, rename, regroup, favorites, XMLTV mapping, health check), 17 built-in color themes, 80% to 150% text scaling, and 11 UI languages.
 
 ## Settings
 
@@ -52,9 +52,9 @@ Open Settings with the Blue key or the Settings tab in the top bar. Categories a
 - General - UI language and parental controls.
 - Sources - on-demand phone/computer setup button, M3U playlists, and channel management (health checks, reorder, rename, regroup, hide, XMLTV mapping).
 - Program Guide - manual XMLTV URLs, device vs feed time zone, per-source 15-minute time correction, and upcoming reminders.
-- Appearance - built-in color themes, text size (80% to 150%), and animation mode.
-- Playback - startup auto-play, channel zap scope, default video quality, aspect ratio, OSD timeouts, and error recovery behavior.
-- System - background refresh intervals, data refresh, cache cleanup, viewing history reset, and full app reset.
+- Appearance - built-in color themes and text size (80% to 150%).
+- Playback - default video quality, startup auto-play, and channel zap scope.
+- System - animation mode, reconnect attempts, HTTP header playback mode, OSD timeouts, background refresh intervals, viewing history reset, data refresh, cache cleanup, and full app reset.
 
 Changes apply on Save Changes and discard on Cancel.
 
@@ -80,20 +80,15 @@ Search, Settings, and Reminder Manager use standard D-pad navigation, and Back r
 
 ## Supported webOS versions
 
-The baseline target is webOS 4.0 (Chromium 53). Newer releases ship newer Chromium engines and pass the same Playwright suite.
+The minimum target is webOS 24 (Chromium 108, Node.js 16.19.1). Newer releases ship newer Chromium and Node.js runtimes and pass the same Playwright suite.
 
 | webOS version | Released | Chromium engine | Bundled service Node.js | Supported |
 | --- | --- | --- | --- | --- |
-| webOS 4.x | 2018-2019 | 53 | 0.12.2 | Yes (minimum) |
-| webOS 5.0 | 2020 | 68 | 8.12.0 | Yes |
-| webOS 6.0 | 2021 | 79 | 8.12.0 | Yes |
-| webOS 22 | 2022 | 87 | 12.21.0 | Yes |
-| webOS 23 | 2023 | 94 | 12.22.2 | Yes |
-| webOS 24 | 2024 | 108 | 16.19.1 | Yes |
+| webOS 24 | 2024 | 108 | 16.19.1 | Yes (minimum) |
 | webOS 25 | 2025 | 120 | 16.20.2 | Yes |
 | webOS 26 | 2026 | 132 | 20.12.2 | Yes |
 
-webOS 3.x and older (Chromium 38 and earlier) are not supported.
+webOS 23 and older are not supported.
 
 ## Install on your TV
 
@@ -166,7 +161,7 @@ Most upstream deep-dives still apply to the playback engine and storage layout:
 - [docs/catchup-formats.md](docs/catchup-formats.md) - M3U catch-up attributes and archive URL formats
 - [docs/seek-preview.md](docs/seek-preview.md) - seek acceleration and thumbnail preview formats
 - [docs/storage-and-data.md](docs/storage-and-data.md) - user data vs disposable cache layout
-- [docs/lan-service.md](docs/lan-service.md) - underlying LAN service documentation (note that this fork restricts it to on-demand M3U and XMLTV setup)
+- [docs/lan-service.md](docs/lan-service.md) - bundled LAN service, Luna contracts, loopback proxy, and aspect ratio control
 - [docs/unsupported-features.md](docs/unsupported-features.md) - webOS platform limits and out-of-scope features
 
 ## License and third-party notices

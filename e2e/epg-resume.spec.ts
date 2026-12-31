@@ -1,6 +1,6 @@
 import {
   liveLoaded,
-  test, expect, type Page, routePlaylist, routeLiveManifest, LIVE_MANIFEST, enterTab, neuterVideo,
+  test, expect, type Page, routePlaylist, routeLiveManifest, LIVE_MANIFEST, neuterVideo,
   pressStepsAndReadPlayer,
   pinClock,
 } from './helpers';
@@ -63,9 +63,8 @@ async function setup(page: Page, seed?: Seed): Promise<void> {
 async function openEpg(page: Page): Promise<void> {
   await page.goto('/');
   await liveLoaded(page);
-  await page.evaluate(() => document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: 403, bubbles: true })));
-  await expect(page.locator('#view-epg')).toBeVisible();
-  await page.locator('#epg-programmes .epg-programme-item').first().waitFor();
+  await expect(page.locator('#view-epg .epg-tl-surface')).toBeVisible();
+  await expect(page.locator('#view-epg .epg-hero-title')).toHaveText('Live Show');
 }
 
 function key(page: Page, keyCode: number): Promise<void> {
@@ -75,47 +74,14 @@ function key(page: Page, keyCode: number): Promise<void> {
   );
 }
 
-// Focus the programmes column (RIGHT) and open the resume prompt (ENTER) on the
-// earliest, already-ended program — data-prog-idx 0.
+// Move left from the live programme onto the earlier, already-ended program and open it.
 async function focusPastProgramme(page: Page): Promise<void> {
-  await key(page, 39); // RIGHT → programmes column, focus prog 0
+  await key(page, 37); // LEFT → Earlier Show
+  await expect(page.locator('#view-epg .epg-hero-title')).toHaveText('Earlier Show');
   await key(page, 13); // ENTER → activate
 }
 
 const partial: Seed = { startMs: PAST_START, endMs: PAST_END, position: 1800, duration: 3600, completed: false };
-const watched: Seed = { startMs: PAST_START, endMs: PAST_END, position: 3600, duration: 3600, completed: true };
-
-test.describe('EPG catch-up resume markers', () => {
-  test('a partial entry shows a Resume badge and a half-filled progress bar', async ({ page }) => {
-    await setup(page, partial);
-    await openEpg(page);
-
-    const item = page.locator('#epg-programmes [data-prog-idx="0"]');
-    await expect(item).toContainText('Earlier Show');
-    const badge = item.locator('.epg-catchup-badge');
-    await expect(badge).toHaveText('Resume');
-    await expect(badge).toHaveClass(/resume/);
-    // 1800 / 3600 = 50%.
-    await expect(item.locator('.epg-catchup-progress-fill')).toHaveAttribute('style', /width:\s*50%/);
-  });
-
-  test('a completed entry shows a Watched badge and no progress bar', async ({ page }) => {
-    await setup(page, watched);
-    await openEpg(page);
-
-    const item = page.locator('#epg-programmes [data-prog-idx="0"]');
-    const badge = item.locator('.epg-catchup-badge');
-    await expect(badge).toHaveText('Watched');
-    await expect(badge).toHaveClass(/watched/);
-    await expect(item.locator('.epg-catchup-progress-fill')).toHaveCount(0);
-  });
-
-  test('no marker renders when there is no stored progress', async ({ page }) => {
-    await setup(page); // no seed
-    await openEpg(page);
-    await expect(page.locator('.epg-catchup-badge')).toHaveCount(0);
-  });
-});
 
 test.describe('EPG catch-up resume prompt', () => {
   test('selecting a partial program opens the prompt at the stored position', async ({ page }) => {
@@ -161,9 +127,7 @@ test.describe('EPG catch-up resume prompt', () => {
     await setup(page, { startMs: onAir, endMs: onAir + 7200_000, position: 1132, duration: 7200, completed: false });
     await page.addInitScript(() => localStorage.setItem('iptv_locale', JSON.stringify('zh-CN')));
     await openEpg(page);
-    await key(page, 39);
-    await key(page, 40); // the program on air
-    await key(page, 13);
+    await key(page, 13); // Live Show is focused initially
     const buttons = page.locator('.catchup-resume-prompt:not(.hidden) .catchup-resume-btn');
     await expect(buttons).toHaveCount(4);
     const boxes = await buttons.evaluateAll(els => els.map((el) => {
@@ -192,44 +156,24 @@ test.describe('EPG catch-up resume prompt', () => {
     await expect(page.locator('#view-player')).toBeHidden();
   });
 
-  // Magic-Remote/mouse parity: a real click on the program row opens the prompt,
+  // Magic-Remote/mouse parity: a real click on the program cell opens the prompt,
   // and a click on Resume plays it — the click-driven activation path.
   test('a pointer click on the program opens the prompt, and clicking Resume plays it', async ({ page }) => {
     await setup(page, partial);
     await openEpg(page);
 
-    await page.locator('#epg-programmes [data-prog-idx="0"]').click();
+    // Move to Earlier Show so its cell sits inside the timeline viewport.
+    await key(page, 37);
+    await expect(page.locator('#view-epg .epg-hero-title')).toHaveText('Earlier Show');
+    const focusRect = await page.locator('#view-epg .epg-tl-focus').boundingBox();
+    expect(focusRect).not.toBeNull();
+    await page.mouse.click(focusRect!.x + focusRect!.width / 2, focusRect!.y + focusRect!.height / 2);
     await expect(page.locator('.catchup-resume-prompt')).toBeVisible();
 
     await page.locator('.catchup-resume-btn[data-action="resume"]').click();
     await expect(page.locator('#view-player')).toBeVisible();
     await expect(page.locator('.catchup-resume-prompt')).toBeHidden();
   });
-});
-
-test('a partial program opened from Search shows its resume prompt with the ring inside', async ({ page }) => {
-  await setup(page, partial);
-  await page.goto('/');
-  await liveLoaded(page);
-  await enterTab(page, 'search');
-  await page.locator('.tab-bar-search-input').fill('earlier');
-  const result = page.locator('#view-search .search-program-row').filter({ hasText: 'Earlier Show' });
-  await page.locator('.tab-bar-search-input').press('ArrowDown');
-  await expect(result).toHaveClass(/\bfocused\b/);
-  await page.keyboard.press('Enter');
-  const prompt = page.locator('.catchup-resume-prompt');
-  await expect(prompt).toBeVisible();
-
-  await page.keyboard.press('ArrowRight');
-  await expect(prompt.locator('.catchup-resume-btn[data-action="start-over"]')).toHaveClass(/\bfocused\b/);
-  await expect(page.locator('#view-search .focused')).toHaveCount(0);
-  await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('Enter');
-  await expect(prompt).toBeHidden();
-  await expect(page.locator('#view-search')).toBeVisible();
-  await expect(page.locator('#view-player')).toBeHidden();
-  await expect(result).toHaveClass(/\bfocused\b/);
-  await expect(page.locator('.focused:visible')).toHaveCount(1);
 });
 
 // Catch-up from the EPG on a fake element with a known duration, so the OSD

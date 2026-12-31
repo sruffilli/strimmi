@@ -1,4 +1,4 @@
-import { expect, type Page } from '../helpers';
+import { expect } from '../helpers';
 import { hover } from '../navigation-helpers';
 import { openTab, type Screen } from './shared';
 
@@ -19,7 +19,7 @@ const SETTINGS: Omit<Screen, 'name' | 'open' | 'scope'> = {
 
 // Each category after General scrolled to the top of the pane, so its own
 // controls are what is on screen.
-const SETTINGS_CATEGORIES = ['sources', 'guide', 'appearance', 'playback', 'subtitles', 'ai', 'advanced', 'data'];
+const SETTINGS_CATEGORIES = ['sources', 'guide', 'appearance', 'playback', 'system'];
 
 // A settings-style dropdown's open menu: its options in one column, which
 // Left closes, leaving the keys on the trigger.
@@ -30,14 +30,6 @@ const dropdownMenu = (host: string): Omit<Screen, 'name' | 'scope' | 'open'> => 
   tags: [],
   cross: [],
 });
-
-async function openThemeEditor(page: Page): Promise<void> {
-  await openTab(page, 'settings');
-  await page.locator('#view-settings .settings-nav-item[data-settings-target="appearance"]').click();
-  await page.locator('[data-theme-new]').click();
-  await page.mouse.move(1, 1);
-  await expect(page.locator('.theme-editor [data-color-seed="accent"]')).toHaveClass(/focused/);
-}
 
 export const settingsScreens: Screen[] = [
   {
@@ -89,67 +81,6 @@ export const settingsScreens: Screen[] = [
       await page.keyboard.press('Enter');
       await expect(dropdown).toHaveClass(/\bopen\b/);
       await expect(dropdown.locator('.dropdown-option.focused')).toHaveCount(1);
-    },
-  },
-  {
-    name: 'Theme editor',
-    scope: 'prompt.theme_editor_view:view',
-    root: '.theme-editor-host',
-    focusables: '[data-focusable]',
-    columns: [['heading', '.theme-editor-heading'], ['list', '.theme-editor-list']],
-    tags: [],
-    cross: [],
-    followScroll: true,
-    open: openThemeEditor,
-  },
-  {
-    ...dropdownMenu('.theme-editor-host'),
-    name: 'Theme editor base menu',
-    scope: 'prompt.theme_editor_view:menu',
-    // As in Settings, Left closes the menu back onto its trigger.
-    closedBy: {
-      keys: ['left'],
-      closed: async (page) => await page.locator('.theme-editor-host .dropdown.open').count() === 0,
-    },
-    async open(page) {
-      if (!await page.locator('.theme-editor:not(.hidden)').isVisible()) await openThemeEditor(page);
-      const dropdown = page.locator('#te-base');
-      await hover(dropdown.locator('.dropdown-trigger'));
-      await page.keyboard.press('Enter');
-      await expect(dropdown).toHaveClass(/\bopen\b/);
-      await expect(dropdown.locator('.dropdown-option.focused')).toHaveCount(1);
-    },
-  },
-  {
-    name: 'Theme color picker',
-    scope: 'prompt.theme_color_picker',
-    root: '.theme-color-picker',
-    focusables: '[data-focusable]',
-    columns: [['palette', '.theme-picker-grid'], ['fine', '.theme-picker-dialog']],
-    tags: [],
-    cross: [],
-    async open(page) {
-      await openThemeEditor(page);
-      await page.keyboard.press('Enter');
-      await expect(page.locator('.theme-color-picker .theme-picker-cell').first()).toHaveClass(/focused/);
-    },
-  },
-  {
-    name: 'Theme editor discard prompt',
-    scope: 'prompt.theme_editor',
-    root: '.confirmation-prompt:not(.hidden)',
-    focusables: '[data-focusable]',
-    columns: [],
-    tags: [],
-    cross: [],
-    async open(page) {
-      await openThemeEditor(page);
-      // A change to discard, so Back asks first.
-      await page.locator('#te-mode .toggle-option[data-value="light"]').click();
-      await page.mouse.move(1, 1);
-      await page.keyboard.press('Escape');
-      await expect(page.locator('.confirmation-prompt:not(.hidden) .confirmation-title')).toHaveText('Discard changes?');
-      await expect(page.locator('.confirmation-prompt:not(.hidden) .focused')).toHaveCount(1);
     },
   },
 ];

@@ -4,19 +4,6 @@ import { routeFault } from './fixtures/fault-route';
 
 // Downloads that fail or stall partway.
 
-const VERIFY_FAILED = 'Unable to connect to or verify this account.';
-
-async function checkXtreamAccount(page: Page, baseUrl: string): Promise<void> {
-  await page.goto('/');
-  await enterTab(page, 'settings');
-  await page.click('#add-xtream');
-  const card = page.locator('#xtream-entries .xtream-card');
-  await card.locator('.xtream-url').fill(baseUrl);
-  await card.locator('.xtream-username').fill('u1');
-  await card.locator('.xtream-password').fill('p1');
-  await card.locator('.check-xtream').click();
-}
-
 async function openChannelHealth(page: Page, streamUrl: string): Promise<void> {
   await routePlaylist(page, `#EXTM3U\n#EXTINF:-1 group-title="News",Channel One\n${streamUrl}\n`);
   await seedPlaylist(page);
@@ -25,30 +12,6 @@ async function openChannelHealth(page: Page, streamUrl: string): Promise<void> {
   await enterTab(page, 'settings');
   await page.locator('[data-settings-target="sources"]').click();
 }
-
-test('an Xtream account check reports a panel that refuses it', async ({ page }) => {
-  await routeFault(page, '**/player_api.php*', { status: 503, body: 'Service Unavailable' });
-  await checkXtreamAccount(page, 'http://host.example.com:8080');
-
-  await expect(page.locator('#xtream-entries .xtream-status.err')).toHaveText(VERIFY_FAILED);
-});
-
-test('an Xtream account check gives up on a panel that stalls after its headers', async ({ page }) => {
-  test.slow();
-  const panel = await startFaultServer({
-    '/player_api.php': { body: '{"user_info":{"auth":1,"status":"Active"}}', stallAfterBytes: 5 },
-  });
-  try {
-    await checkXtreamAccount(page, panel.url(''));
-    await expect(page.locator('#xtream-entries .xtream-status')).toHaveText('Checking…');
-    await expect.poll(() => panel.hits('/player_api.php')).toBe(1);
-
-    await expect(page.locator('#xtream-entries .xtream-status.err'))
-      .toHaveText(VERIFY_FAILED, { timeout: 25_000 });
-  } finally {
-    await panel.close();
-  }
-});
 
 test('a channel check finishes when a stream stalls after its headers', async ({ page }) => {
   const streams = await startFaultServer({
@@ -101,7 +64,8 @@ async function openGuide(page: Page, guideUrl: string): Promise<void> {
   await page.goto('/');
   await liveLoaded(page);
   await enterTab(page, 'epg');
-  await expect(page.locator('#view-epg .epg-channel-item')).toHaveCount(1);
+  await expect(page.locator('.epg-tl-surface')).toBeVisible();
+  await expect(page.locator('.tl-row')).toHaveCount(1);
 }
 
 function guideLog(page: Page, event: string): Promise<unknown> {
@@ -114,8 +78,8 @@ test('a guide its server refuses leaves the Guide usable without programmes', as
   await openGuide(page, 'http://host/epg.xml');
   await failed;
 
-  await expect(page.locator('#epg-programmes .epg-no-data')).toBeVisible();
-  await expect(page.locator('#view-epg .epg-channel-item')).toHaveCount(1);
+  await expect(page.locator('.tl-cell.is-empty')).toBeVisible();
+  await expect(page.locator('.tl-row')).toHaveCount(1);
 });
 
 test('a guide cut off mid-download shows none of the programmes that arrived', async ({ page }) => {
@@ -126,8 +90,8 @@ test('a guide cut off mid-download shows none of the programmes that arrived', a
     await openGuide(page, guide.url('/epg.xml'));
     await failed;
 
-    await expect(page.locator('#epg-programmes .epg-no-data')).toBeVisible();
-    await expect(page.locator('#epg-programmes')).not.toContainText('Alpha Show');
+    await expect(page.locator('.tl-cell.is-empty')).toBeVisible();
+    await expect(page.locator('.epg-tl-surface')).not.toContainText('Alpha Show');
   } finally {
     await guide.close();
   }
@@ -138,7 +102,7 @@ test('a refreshed guide that ends before its closing tag keeps the whole one', a
   const guide = await startFaultServer({ '/epg.xml': [{ body: GUIDE }, { body: cut }] });
   try {
     await openGuide(page, guide.url('/epg.xml'));
-    await expect(page.locator('#epg-programmes')).toContainText('Bravo Show');
+    await expect(page.locator('.epg-tl-surface')).toContainText('Bravo Show');
 
     const kept = guideLog(page, 'event=epg.feed.incomplete outcome=kept_previous');
     await enterTab(page, 'settings');
@@ -147,7 +111,7 @@ test('a refreshed guide that ends before its closing tag keeps the whole one', a
     expect(guide.hits('/epg.xml')).toBe(2);
 
     await enterTab(page, 'epg');
-    await expect(page.locator('#epg-programmes')).toContainText('Bravo Show');
+    await expect(page.locator('.epg-tl-surface')).toContainText('Bravo Show');
   } finally {
     await guide.close();
   }

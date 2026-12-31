@@ -1,6 +1,6 @@
 # Contributing
 
-Thank you for helping improve webOS IPTV Player. These rules exist to keep
+Thank you for helping improve Strimmi. These rules exist to keep
 the project, its maintainers, and its users clear of legal and privacy
 risk. They apply to every contribution: code, tests, fixtures, docs,
 screenshots, commit messages, and issues. A pull request that breaks any of
@@ -21,7 +21,7 @@ Every line you contribute must be your own original work.
   can't be merged at all.
 - **Don't reimplement by reading line by line.** Learning *what* a format
   or protocol does from a public specification (HLS, MPEG-DASH, XMLTV,
-  WebVTT, ASS/SSA, the M3U conventions) is fine; reproducing *how* another
+  WebVTT, the M3U conventions) is fine; reproducing *how* another
   project wrote it is not. Work from specs, platform documentation, and
   your own observation of behavior.
 - **Don't decompile or reverse-engineer proprietary software** (firmware,
@@ -64,10 +64,9 @@ contain or name real-world content.
 Never add, in code, tests, fixtures, docs, screenshots, or examples:
 
 - real channel names, network or broadcaster names, or brands;
-- real movie, series, episode, or program titles, descriptions, or
-  artwork;
-- real logos, posters, or thumbnails;
-- real playlist, EPG, Xtream, or stream URLs, domains, or IP addresses
+- real program titles, descriptions, or artwork;
+- real logos or thumbnails;
+- real playlist, EPG, or stream URLs, domains, or IP addresses
   outside private ranges;
 - real audio-track or subtitle names, or locale-specific language codes
   used as sample data.
@@ -77,7 +76,7 @@ Use synthetic placeholders instead:
 | Kind | Use |
 | --- | --- |
 | Channels | `ch1`, `ch2`, `Alpha`, `Bravo`, `Charlie` |
-| Programs, movies, series | `Program 1`, `Movie A`, `Series B` |
+| Programs | `Program 1`, `Program 2` |
 | URLs | `http://host/a`, `http://host/b.m3u8`, `https://example.com` |
 | Groups | `Group 1`, `Group 2` |
 | Tracks | `Track 1`, `Track 2`, `Track 3` |
@@ -87,17 +86,15 @@ Docs may link a vendor's developer test stream or public-domain test
 content to show how a result can be reproduced. Never hardcode such a
 stream into code or tests.
 
-Screenshots must show synthetic data only — generate them with
-`npm run screenshots`, never by capturing a real playlist.
+Screenshots must show synthetic data only, never a real playlist.
 
 ## 3. No secrets
 
-Never commit passwords, account credentials, Xtream usernames or
-passwords, API keys, tokens, DRM license keys or ClearKey key pairs,
-private keys, certificates, signing keys, or device passphrases — real or
-"just for testing". Tests use obviously fake values such as `user`/`pass`
-or an all-zero key. Keep personal device and account details in local,
-git-ignored files.
+Never commit passwords, account credentials, API keys, tokens, DRM license keys
+or ClearKey key pairs, private keys, certificates, signing keys, or device
+passphrases — real or "just for testing". Tests use obviously fake values such
+as `user`/`pass` or an all-zero key. Keep personal device and account details in
+local, git-ignored files.
 
 If you commit a secret by accident, tell the maintainer at once: rotate or
 revoke it first, then remove it from history.
@@ -105,10 +102,9 @@ revoke it first, then remove it from history.
 ## 4. No third-party servers
 
 The app talks only to the sources the user configures (their own
-playlist, EPG, Xtream account, or DRM license server) and to its own
-bundled service, which runs locally on the TV. Nothing is routed through
-or reported to anyone else, so there is no privacy risk to the user.
-Keep it that way:
+playlist, EPG, or DRM license server) and to its own bundled service,
+which runs locally on the TV. Nothing is routed through or reported to
+anyone else, so there is no privacy risk to the user. Keep it that way:
 
 - **No project-run or third-party backends** — no proxies, relays,
   cloud sync, or "helper" APIs.
@@ -125,7 +121,7 @@ Keep it that way:
 
 Issues are public, so keep your own data out of them:
 
-- **Never paste real playlist, EPG, Xtream, stream, or DRM license URLs**,
+- **Never paste real playlist, EPG, stream, or DRM license URLs**,
   nor usernames, passwords, tokens, MAC addresses, or device keys.
 - **Redact logs and screenshots before attaching them.** Replace hosts,
   paths, query strings, and channel or program names with placeholders
@@ -138,7 +134,7 @@ change the affected password or token.
 
 ## 6. Before you open a pull request
 
-- `npm run typecheck`, `npm run lint`, and the relevant tests pass.
+- `npm run typecheck:all`, `npm run lint`, and `npm test` pass.
 - Every bug fix includes a regression test.
 - Search your diff for anything that breaks sections 1–5: real names,
   real hosts, credentials, keys, or code you didn't write.

@@ -321,7 +321,7 @@ test('a header channel plays through Luna and a channel switch releases its pipe
   await expect(osd.locator('.osd-channel-name')).toHaveText('Alpha');
   await expect(osd.locator('.osd-message')).toHaveCount(0);
 
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('PageDown');
   await waitForPlaying(page, 'lm-2');
   probe = await lunaProbe(page);
   expect(callsOf(probe, 'load')).toHaveLength(2);

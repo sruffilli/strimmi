@@ -46,10 +46,11 @@ test('a past program on a timeshift channel requests utc and lutc', async ({ pag
   await liveLoaded(page);
   await key(page, 403); // red → guide
   await expect(page.locator('#view-epg')).toBeVisible();
-  await page.locator('#epg-programmes [data-prog-idx="0"]').waitFor();
-  await expect(page.locator('#epg-programmes [data-prog-idx="0"]')).toContainText('Earlier Show');
+  await expect(page.locator('.tl-cell').filter({ hasText: 'Live Show' })).toBeVisible();
 
-  await key(page, 39); // RIGHT → programs, the past one focused
+  await key(page, 37); // LEFT → past program (scrolls it into view)
+  const earlier = page.locator('.tl-cell').filter({ hasText: 'Earlier Show' });
+  await expect(earlier).toBeVisible();
   await key(page, 13); // ENTER → play it
   await expect(page.locator('#view-player')).toBeVisible();
 
@@ -78,16 +79,19 @@ test('a past program on a vod channel requests its XMLTV catch-up id', async ({ 
   await liveLoaded(page);
   await key(page, 403);
   await expect(page.locator('#view-epg')).toBeVisible();
-  const withoutId = page.locator('#epg-programmes [data-prog-idx="0"]');
-  const withId = page.locator('#epg-programmes [data-prog-idx="1"]');
-  await expect(withId).toContainText('Earlier Show');
+  await expect(page.locator('.tl-cell').filter({ hasText: 'Live Show' })).toBeVisible();
+  await key(page, 37); // LEFT → the aired program with a catch-up id
+  const withId = page.locator('.tl-cell').filter({ hasText: 'Earlier Show' });
+  await expect(withId).toBeVisible();
   // Only the aired program the archive can play carries the replay glyph.
-  await expect(withId.locator('.epg-replay-glyph')).toHaveCount(1);
-  await expect(withoutId).toHaveClass(/state-past/);
-  await expect(withoutId.locator('.epg-replay-glyph')).toHaveCount(0);
+  await expect(withId.locator('.tl-replay')).toHaveCount(1);
+  await key(page, 37); // LEFT → reveal the earlier program without a catch-up id
+  const withoutId = page.locator('.tl-cell').filter({ hasText: 'Earliest Show' });
+  await expect(withoutId).toBeVisible();
+  await expect(withoutId).toHaveClass(/is-aired/);
+  await expect(withoutId.locator('.tl-replay')).toHaveCount(0);
 
-  await key(page, 39); // RIGHT → programs, the earliest focused
-  await key(page, 40); // DOWN → the one with a catch-up id
+  await key(page, 39); // RIGHT → back to the aired program with a catch-up id
   await key(page, 13);
   await expect(page.locator('#view-player')).toBeVisible();
   await expect.poll(() => requested).toContain('http://host/ch2/vod.m3u8?id=p1');

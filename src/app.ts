@@ -1142,7 +1142,7 @@ class App {
 
   // Down/Select/Back from the bar, or a click on a tab: switch to the section
   // and drop focus into content.
-  private enterSection(section: Section, via: 'key' | 'pointer', _chosen = false): void {
+  private enterSection(section: Section, via: 'key' | 'pointer', chosen = false): void {
     const boxOpen = this.tabBar.searchOpen;
     this.tabBar.setActive(section);
     // A section command, as from the phone, dropped the box Search was under:
@@ -1155,9 +1155,10 @@ class App {
     }
     // Back into the shown section: re-opening it would drop unsaved edits and
     // the position the ring comes back to.
-    if (via === 'key' && sectionForView(this.viewStack[this.viewStack.length - 1]) === section
-        && !(section === 'settings' && this.channelList.isEditing)) {
-      if (section === 'settings') {
+    const topView = this.viewStack[this.viewStack.length - 1];
+    if (via === 'key' && sectionForView(topView) === section
+        && !(chosen && section === 'settings' && this.channelList.isEditing)) {
+      if (topView === 'settings') {
         this.settings.resumeFocus();
         return;
       }

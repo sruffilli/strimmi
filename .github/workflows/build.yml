@@ -28,7 +28,7 @@ jobs:
       - name: Type check
         run: npm run typecheck:all
 
-      - name: Lint and compatibility gate
+      - name: Lint
         run: npm run lint
 
       - name: Unit tests
@@ -66,16 +66,13 @@ jobs:
     strategy:
       fail-fast: false
       # The @sweep navigation sweeps are heavy and Playwright shards by test
-      # count, so they get four shards of their own.
+      # count, so they get two shards of their own.
       matrix:
         include:
-          - { shard: main-1, args: '--grep-invert @sweep --shard=1/3' }
-          - { shard: main-2, args: '--grep-invert @sweep --shard=2/3' }
-          - { shard: main-3, args: '--grep-invert @sweep --shard=3/3' }
-          - { shard: sweep-1, args: '--grep @sweep --shard=1/4' }
-          - { shard: sweep-2, args: '--grep @sweep --shard=2/4' }
-          - { shard: sweep-3, args: '--grep @sweep --shard=3/4' }
-          - { shard: sweep-4, args: '--grep @sweep --shard=4/4' }
+          - { shard: main-1, args: '--grep-invert @sweep --shard=1/2' }
+          - { shard: main-2, args: '--grep-invert @sweep --shard=2/2' }
+          - { shard: sweep-1, args: '--grep @sweep --shard=1/2' }
+          - { shard: sweep-2, args: '--grep @sweep --shard=2/2' }
     steps:
       - uses: actions/checkout@v7
 
@@ -123,8 +120,8 @@ jobs:
       - name: Cache service runtimes
         uses: actions/cache@v6
         with:
-          path: ~/.cache/webos-iptv-player/node-runtimes
-          key: service-node-runtimes-v1-${{ runner.os }}-${{ runner.arch }}
+          path: ~/.cache/strimmi/node-runtimes
+          key: strimmi-node-runtimes-v1-${{ runner.os }}-${{ runner.arch }}
 
       - name: Bundle
         run: node esbuild.config.mjs

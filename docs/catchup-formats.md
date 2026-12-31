@@ -1,9 +1,8 @@
 # M3U Catch-up Formats
 
 A channel plays past programs when its M3U entry, or the `#EXTM3U` header,
-declares catch-up. `src/utils/catchup-url.ts` builds the archive URL;
-Xtream accounts and `catchup="xc"` entries use the Xtream timeshift URL from
-`src/utils/xtream-url.ts` instead.
+declares catch-up. `src/utils/catchup-url.ts` builds the archive URL for M3U
+catch-up formats.
 
 ## Attributes
 
@@ -23,12 +22,7 @@ without that `tvg-rec`; either is ignored when `catchup-days` or
 
 A channel with archive days, or `catchup-enable="1"`, but no type and no
 source uses `shift`. The `timeshift` attribute is archive days, not an EPG
-shift (`tvg-shift` is). On an Xtream live URL of the form
-`/live/<user>/<pass>/<id>` (with or without `.ts` or `.m3u8`), or in an
-Xtream account's playlist, such a channel uses the Xtream archive instead,
-and the account's catalog decides whether the stream has one. An explicit
-type or source always wins; `catchup="xc"` also accepts the bare
-`/<user>/<pass>/<id>` form.
+shift (`tvg-shift` is). An explicit type or source always wins.
 
 The header's `catchup`, `catchup-type`, `catchup-source`, `catchup-days`,
 `catchup-time`, `timeshift`, `tvg-rec`, and `catchup-correction` are
@@ -43,8 +37,6 @@ defaults:
   A channel a playlist filter drops still counts. Channels that already
   arrived lose the header's archive as soon as it is found, and each list
   shows that on its next render.
-- On an Xtream account, the account's own archive for a stream replaces the
-  header's, as it does an archive implied only by archive days.
 - A non-HTTP stream (UDP, RTP, RTSP) never gets a rule-built archive URL
   (`shift` … `fs`) from the header or from archive days alone.
 
@@ -64,7 +56,7 @@ Examples use the live URL `http://host/ch1/index.m3u8`.
 | `flussonic-dash` | The last path part → `archive-{utc}-{duration}.mpd`. | yes |
 | `flussonic-ts`, `fs` | The last path part → `archive-{utc}-{duration}.ts`. | yes |
 | `vod` | `catchup-source` with its variables filled, or, without a source, the program's `catchup-id` itself as the URL. | yes |
-| `xc` | Xtream timeshift URL derived from `/live/<user>/<pass>/<id>`; an explicit `catchup-source` is used as written, with Xtream's `{start}` (`YYYY-MM-DD:HH-MM`) and `{duration}` (minutes). | yes |
+| `xc` | Legacy timeshift URL form derived from `/live/<user>/<pass>/<id>` (or an explicit `catchup-source` with `{start}` as `YYYY-MM-DD:HH-MM` and `{duration}` in minutes). | yes |
 
 The Flussonic forms are its fixed-window archive URLs: the HLS playlist
 `<name>-<from>-<duration>.m3u8`
@@ -140,14 +132,11 @@ finished program does.
 
 A program still on air plays from its archive too, from its start or any
 point since, when the archive URL names the start time (a start variable
-down to the minute, Flussonic, or an Xtream `{start}`); a URL built only
+down to the minute, Flussonic, or an `xc` `{start}`); a URL built only
 from the `catchup-id`, a date, or a start variable whose format or divider
 drops the minutes (`{utc:Y-m-d}`, `${offset:3600}`) cannot. OK on that
 program in the Guide asks whether to watch it live or start it over, or
-resume where a start over was left. On an Xtream account whose archive
-decides, a listing that marks the program on air as not archived counts as
-unknown, since it may only be still recording; the archive request then
-shows whether it holds it. The archive loads while it asks (and in live
+resume where a start over was left. The archive loads while it asks (and in live
 playback, when a seek may need it, or again once its listing expires), and
 Start over says the program is unavailable when the archive does not hold
 it. Live playback reaches it by seeking before the DVR window. Without one,
@@ -155,9 +144,9 @@ once the program has aired more than 30 seconds, show the OSD and press Left
 or click an earlier point on the program bar. With the OSD hidden, Left
 and Right open the channel list and menu. Since an
 archive lags live, the archive starts at least 30 seconds behind now,
-however small the step back. Rewind and the phone remote's Start over start
-it from the beginning. Inside the archive, Rewind steps back like Left, and
-Fast-forward steps forward only while such a step is pending.
+however small the step back. Rewind starts it from the beginning. Inside the
+archive, Rewind steps back like Left, and Fast-forward steps forward only while
+such a step is pending.
 
 The request ends at now: an end or length variable gets the time aired so
 far, and an open-ended URL runs into live as above. The player keeps the
@@ -180,8 +169,8 @@ seek closer to now than 30 seconds, as the archive may not hold it yet, into
 the live DVR window where that holds the point. Once the program has aired,
 the archive ending is the program's end. A DVR window that holds the
 program's start, allowing 30 seconds for the live edge to lag now, keeps
-Rewind and seeks inside it. Xtream names its start to the minute, so the
-player asks from the minute and seeks the remaining seconds.
+Rewind and seeks inside it. Minute-granularity `xc` URLs name their start to
+the minute, so the player asks from the minute and seeks the remaining seconds.
 
 ## Variables
 

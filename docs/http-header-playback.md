@@ -86,7 +86,7 @@ does not count as User-Agent-only, so it gets no
 
 ## The HTTP headers setting
 
-Settings → Advanced → **HTTP headers** decides how far a header channel
+Settings → System → **HTTP headers** decides how far a header channel
 may go:
 
 - **Off** plays every header channel on `<video>` without its headers.
@@ -227,22 +227,19 @@ refreshes.
 ### Window lookup
 
 UMS draws into a window, which the app borrows from a short bundled
-placeholder clip (`resources/black.mp4`) played in the `<video>`. First
-the app calls `getForegroundAppInfo` once to prove the method exists,
-because on the webOS 4 emulator a placeholder played for nothing left
-the native pipeline unable to play the next source; a failed call ends the step
-without touching the element. Then it plays the placeholder and polls
-`getForegroundAppInfo` for the window that shows the placeholder's
-`mediaId`, for up to `LUNA_MEDIA_WINDOW_TIMEOUT_MS` (3 s). No match in
-that time ends the step too.
+placeholder clip (`resources/black.mp4`) played in the `<video>`. First the app calls `getForegroundAppInfo` once to prove the method exists
+before playing the placeholder (so a placeholder is not played for nothing if
+the call fails); a failed call ends the step without touching the element.
+Then it plays the placeholder and polls `getForegroundAppInfo` for the window
+that shows the placeholder's `mediaId`, for up to
+`LUNA_MEDIA_WINDOW_TIMEOUT_MS` (3 s). No match in that time ends the step too.
 
-When the bus answers that the method does not exist (`Unknown method`,
-as the webOS 4 emulator does), the app turns Media service off for that
-user agent across launches, in Media service and Local proxy modes, and
-header channels go straight to the next step. Changing the HTTP headers
-setting tries again. A missing service (at boot, or while uMediaServer
-restarts), a timeout, or any other failure only counts toward the
-per-session limit: after three no-window fallbacks in a row, with no
+When the bus answers that the method does not exist (`Unknown method`), the app
+turns Media service off for that user agent across launches, in Media service
+and Local proxy modes, and header channels go straight to the next step.
+Changing the HTTP headers setting tries again. A missing service (at boot, or
+while uMediaServer restarts), a timeout, or any other failure only counts
+toward the per-session limit: after three no-window fallbacks in a row, with no
 Media service start between them, Media service is off until the app
 restarts.
 
@@ -390,8 +387,7 @@ exact routes, limits, and answers are in
   element before the app learns it is hidden. Resume starts it again on
   a new session, a finite stream at its position, and pauses it again
   if the viewer had paused it. Any other paused stream on the element
-  is left as it is. Xtream VOD plays direct and
-  never uses the proxy.
+  is left as it is.
 
 ### Manifest rewriting
 
@@ -467,9 +463,9 @@ stream this way.
   ([steps](#steps-per-mode)). On webOS 26, Media service would not help TS
   anyway: it opens the same extra connections as `<video>`
   ([MPEG-TS](mpeg-ts.md#one-connection-providers-on-webos-26)).
-- webOS 4 may lack the window lookup Media service needs; the webOS 4
-  emulator does. The app learns this from the first failed lookup and
-  then skips Media service: in Local proxy mode header channels play
-  through the proxy, otherwise on `<video>` without their headers
+- If a TV lacks the window lookup Media service needs (`Unknown method`),
+  the app learns this from the first failed lookup and then skips Media
+  service: in Local proxy mode header channels play through the proxy,
+  otherwise on `<video>` without their headers
   ([window lookup](#window-lookup)).
 - The desktop preview has no Media service ([preview](#desktop-preview)).
