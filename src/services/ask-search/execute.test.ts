@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Channel, Programme } from '../../types';
-import type { AskFilter } from './ask-query';
-import { askChannels, askPrograms, interleave, matchPrograms, namesByCount, programKey, rankNames, wantsType } from './execute';
+import { askChannels, askPrograms, interleave, matchPrograms, namesByCount, programKey, rankNames, wantsType, type AskFilter } from './execute';
 
 const channel = (id: string, group: string): Channel => ({
   id, name: id, logo: '', group, url: `http://host/${id}`, extras: null, playlistIds: ['l1'],

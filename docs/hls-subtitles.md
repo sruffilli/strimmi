@@ -67,9 +67,6 @@ the subtitle media playlist itself, parses each segment, and injects `VTTCue`s i
 (§3) — started per the §2 selection (off unless `FORCED` or a saved pick), not automatically. Self-rendering
 runs the **same on-device and in the preview** and gives `::cue` styling — it's necessary here, not a choice.
 
-> **VOD subtitles** (Xtream movies/episodes — in-container native tracks and sidecar SRT/WebVTT files)
-> are a separate path, covered in [`vod-subtitles.md`](vod-subtitles.md).
-
 ---
 
 ## 2. Selecting a subtitle (picker + per-channel memory)

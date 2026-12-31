@@ -73,7 +73,6 @@ npm test                       # vitest run (unit/integration)
 npm run test:watch             # vitest watch
 npm run test:e2e               # Playwright, 2 projects (see legacy-engine)
 npm run test:all               # typecheck + lint + unit + e2e
-npm run screenshots            # regenerate README screenshots
 npm run service:smoke          # bundled service on real Node.js 0.12.2
 npm run service:smoke:matrix   # webOS 4-26 Node runtime matrix
 ./build.sh [--install [device]]  # package the IPK (see webos-device)
@@ -234,8 +233,7 @@ build constant; `scripts/sync-version.mjs` runs on `npm version`.
   `FORCED=YES`); the choice, including *off*, is remembered per channel.
   On-device the app self-renders in-manifest WebVTT into a Blink `TextTrack`,
   so `::cue` styling applies; CEA-608/708 and TTML/IMSC ride the native
-  compositor via Luna `setSubtitleEnable`. See `docs/hls-subtitles.md`; VOD
-  subtitles (native, SRT/WebVTT, ASS/SSA) are in `docs/vod-subtitles.md`.
+  compositor via Luna `setSubtitleEnable`. See `docs/hls-subtitles.md`.
 - **Magic Remote OK fires a normal `click`** — the full trusted pointer/mouse
   sequence, with `click.target` the topmost element, even over the native
   video plane ([LG guide](https://webostv.developer.lge.com/develop/guides/magic-remote)).

@@ -5,8 +5,21 @@ import {
   rankPreparedNamesTopK,
   rankPreparedTopK,
 } from '../../utils/channel-search';
-import type { AskFilter, AskType } from './ask-query';
-import { inWindows, type TimeWindow } from './time-window';
+import { inWindows, type AskTime, type TimeWindow } from './time-window';
+
+export type AskType = 'channel' | 'program' | 'movie' | 'series';
+
+export interface AskFilter {
+  types: AskType[];
+  keywords: string[];
+  groups: string[];
+  categories: string[];
+  genres: string[];
+  time: AskTime;
+  // -1 when the request names no hour.
+  fromHour: number;
+  toHour: number;
+}
 
 export interface AskProgram {
   channel: Channel;

@@ -20,7 +20,6 @@ const {
   cacheMock,
   persistMock,
   llmMock,
-  askMock,
   translateMock,
 } = vi.hoisted(() => ({
   llmMock: { isReady: vi.fn((_feature?: string) => false), run: vi.fn() },
@@ -99,13 +98,8 @@ const {
     refs: new WeakMap<object, unknown>(),
     discard: vi.fn(async (_key: string, _timestamp?: number): Promise<void> => undefined),
   },
-  askMock: vi.fn(),
   translateMock: vi.fn(async (items: ReadonlyArray<{ title: string; description: string }>) =>
     items.map(item => ({ text: { title: `${item.title} (de)`, description: item.description } }))),
-}));
-vi.mock('../services/ask-search/ask-query', async importOriginal => ({
-  ...await importOriginal<typeof import('../services/ask-search/ask-query')>(),
-  askSearch: askMock,
 }));
 vi.mock('../services/epg-translation', async importOriginal => ({
   ...await importOriginal<typeof import('../services/epg-translation')>(),
@@ -185,7 +179,6 @@ import { SearchCatalogSources } from '../services/search/search-catalog-sources'
 import { CONFIG } from '../config';
 import { Focus } from '../navigation/focus-scope';
 import { SEARCH_INDEX_FORMAT } from '../workers/search-source-index';
-import { resetSearchExpansionForTests } from '../services/search-expansion';
 import { retains } from '../test/retains';
 
 const account: PlaylistEntry = {
@@ -221,7 +214,6 @@ beforeEach(() => {
   epgMock.findChannelId.mockImplementation((channel: { id: string }) => channel.id);
   reminderMock.has.mockReturnValue(false);
   llmMock.isReady.mockReturnValue(false);
-  resetSearchExpansionForTests();
   storageMock.getCatchupProgressList.mockReturnValue([]);
   archiveMock.load.mockResolvedValue(null);
   archiveMock.isAvailable.mockImplementation((channel: { catchupSource?: string }) => !!channel.catchupSource);

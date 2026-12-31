@@ -96,9 +96,8 @@ import * as mkv from '../services/mkv-embedded-subtitles';
 import { CONFIG } from '../config';
 import { KeyHandler } from '../navigation/key-handler';
 import { channelKey } from '../utils/channel';
-import { ParentalControlService } from '../services/parental-control';
+import { liveParentalRequest, ParentalControlService } from '../services/parental-control';
 import { groupKeyOf } from '../services/channel-customization';
-import { guardedPlaying } from '../services/companion/companion-state';
 import { VodSubtitles } from '../services/vod-subtitles';
 import { HlsSubtitles } from '../services/hls-subtitles';
 import { DashSubtitles } from '../services/dash-subtitles';
@@ -2542,7 +2541,8 @@ describe('Player live playback', () => {
       request.parents.some(parent => parent.kind === 'live-group' && parent.groupKey === groupKeyOf(locked as never)));
     const enabled = vi.spyOn(ParentalControlService, 'enabled', 'get').mockReturnValue(true);
     try {
-      expect(guardedPlaying(player.playingSummary()!)).toBe(true);
+      const catchupChannel = player.playingSummary()!.catchup!.channel!;
+      expect(ParentalControlService.protects(liveParentalRequest(catchupChannel))).toBe(true);
     } finally {
       protects.mockRestore();
       enabled.mockRestore();

@@ -49,7 +49,6 @@ import {
   sampleDocuments,
   selectCatalogItems,
 } from './search-cache-source';
-import type { AskFilter, AskType } from '../ask-search/ask-query';
 import { askWindows } from '../ask-search/time-window';
 import {
   askChannels,
@@ -63,6 +62,8 @@ import {
   matchPrograms,
   rankPrograms,
   wantsType,
+  type AskFilter,
+  type AskType,
 } from '../ask-search/execute';
 import {
   askMovies,

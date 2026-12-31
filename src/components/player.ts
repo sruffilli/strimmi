@@ -1,4 +1,3 @@
-import type { PlayingSummary } from '../services/companion/companion-state';
 import type {
   Action,
   AudioTrackOption,
@@ -12,8 +11,21 @@ import type {
   SubtitleTrackOption,
   TranslationLanguageOption,
   VodPlayback,
+  VodQueueItem,
   XtreamCatchupSource,
 } from '../types';
+
+export interface PlayingSummary {
+  kind: 'live' | 'catchup' | 'vod';
+  title: string;
+  detail: string;
+  channel: Channel | null;
+  vod?: VodQueueItem | null;
+  catchupStart: number | null;
+  catchup?: { title: string; start: number; stop: number; channel?: Channel; catchupId?: string } | null;
+  paused: boolean;
+  session?: number;
+}
 import {
   formatXtreamCatchupStart,
   xtreamCatchupSources as buildXtreamCatchupSources,
