@@ -25,7 +25,6 @@ import {
 } from '../upstream';
 import { createCookieJar, type CookieJar } from './cookie-jar';
 import { proxyUrl, rewriteDash, rewriteHls, sniffManifest, targetFromPath, type ManifestKind } from './rewrite';
-import { bufferFrom } from '../compat';
 import { createLogger } from '../logger';
 import { lunaFailure } from '../luna-reply';
 
@@ -628,7 +627,7 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
         const map = (absolute: string): string | null => proxyUrl(prefixFor(session.token), absolute);
         const rewritten = kind === 'hls' ? rewriteHls(text, base, map)
           : rewriteDash(text, base, base !== first.href, map);
-        const out = bufferFrom(rewritten, 'utf8');
+        const out = Buffer.from(rewritten, 'utf8');
         session.stats.rewrites++;
         session.stats.bytes += out.length;
         record(status);
@@ -709,7 +708,7 @@ export function createStreamProxy(options: ProxyOptions = {}): StreamProxy {
       return;
     }
     const reply = (status: number, value: unknown): void => {
-      const body = bufferFrom(JSON.stringify(value), 'utf8');
+      const body = Buffer.from(JSON.stringify(value), 'utf8');
       cors['Content-Type'] = 'application/json';
       cors['Content-Length'] = String(body.length);
       cors['Cache-Control'] = 'no-store';

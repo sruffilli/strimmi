@@ -1,7 +1,6 @@
 import './build-defines';
 import { appendFileSync } from 'node:fs';
 import { test as base, expect, type Locator, type Page } from '@playwright/test';
-import { postTargetApis, removeApis } from '../scripts/chromium-53-simulation.mjs';
 import { E2E_ENV } from '../playwright.config';
 import { CONFIG } from '../src/config';
 
@@ -425,38 +424,6 @@ export async function measureRowTextFit(
   );
 }
 
-// Computed once per worker: walking the compat data per test is wasteful.
-const POST_TARGET_APIS = postTargetApis();
-
-const CLOCK_METHODS = [
-  'install', 'fastForward', 'pauseAt', 'resume', 'runFor', 'setFixedTime', 'setSystemTime',
-] as const;
-
-// Init scripts run in the order they were added, and Playwright's fake clock
-// (1.65+) builds itself with post-53 APIs. The first clock call therefore
-// re-adds the API removal behind the clock's script, so the clock is built
-// before the removal and the app still loads without those APIs.
-export async function stripApisAfterClock(page: Page): Promise<void> {
-  let strip = await page.addInitScript(removeApis, POST_TARGET_APIS);
-  let reordered = false;
-  const clock = page.clock;
-  for (const name of CLOCK_METHODS) {
-    const call = clock[name].bind(clock) as (...args: unknown[]) => Promise<void>;
-    Object.assign(clock, {
-      [name]: async (...args: unknown[]): Promise<void> => {
-        if (reordered) return call(...args);
-        reordered = true;
-        await strip.dispose();
-        try {
-          await call(...args);
-        } finally {
-          strip = await page.addInitScript(removeApis, POST_TARGET_APIS);
-        }
-      },
-    });
-  }
-}
-
 // Every spec imports `test` from here; it auto-stubs the service probe
 // before each test so no file has to repeat it.
 export interface E2EOptions {
@@ -469,11 +436,6 @@ export const test = base.extend<E2EOptions>({
   cpuThrottle: [1, { option: true }],
   page: async ({ page, cpuThrottle }, use, testInfo) => {
     const workerFailures = await auditWorkers(page);
-    // The simulation project strips every API Chromium 53 lacks before the app
-    // loads, so unguarded use fails here instead of on a TV.
-    if (testInfo.project.name === 'chromium-53-simulation') {
-      await stripApisAfterClock(page);
-    }
     await stubUploadService(page);
     if (cpuThrottle > 1) {
       const cdp = await page.context().newCDPSession(page);
@@ -713,12 +675,6 @@ function installRingAudit(recordNone: boolean): void {
     subtree: true, childList: true, attributes: true, attributeFilter: ['class'],
   });
 }
-
-// The simulation project runs with Chromium 53's API surface. Assertions that
-// merely *introspect* through a newer API (rather than exercise app behavior)
-// cannot run there; the behavior they observe is covered by the `chromium`
-// project.
-export const isChromium53 = (): boolean => test.info().project.name === 'chromium-53-simulation';
 
 // The landing live view (Guide in M3) shows at once; its playlist has loaded when the progress bar ends.
 export async function liveLoaded(page: Page): Promise<void> {

@@ -3,7 +3,6 @@ import {
   test,
   expect,
   enterTab,
-  isChromium53,
   type Page,
   routeLiveManifest,
   routePlaylist,
@@ -247,15 +246,13 @@ test.describe('EPG live badge', () => {
     await expect(dot).toHaveCSS('animation-name', 'liveBadgeDotPulse');
     await expect(dot).toHaveCSS('animation-iteration-count', 'infinite');
 
-    if (!isChromium53()) {
-      const anim = await dot.evaluate((el) => {
-        const a = el.getAnimations()[0];
-        const opacities = (a.effect as KeyframeEffect).getKeyframes().map((k) => k.opacity);
-        return { playState: a.playState, distinctOpacities: new Set(opacities).size };
-      });
-      expect(anim.playState).toBe('running');
-      expect(anim.distinctOpacities).toBeGreaterThan(1);
-    }
+    const anim = await dot.evaluate((el) => {
+      const a = el.getAnimations()[0];
+      const opacities = (a.effect as KeyframeEffect).getKeyframes().map((k) => k.opacity);
+      return { playState: a.playState, distinctOpacities: new Set(opacities).size };
+    });
+    expect(anim.playState).toBe('running');
+    expect(anim.distinctOpacities).toBeGreaterThan(1);
 
     // Earlier show is no longer live when focused in timeline.
     await page.keyboard.press('ArrowLeft');

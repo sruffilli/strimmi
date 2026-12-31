@@ -1,6 +1,6 @@
 import {
   liveLoaded,
-  test, expect, type Page, routePlaylist, routeLiveManifest, seedPlaylist, PLAYLIST_URL, enterTab, afterQueuedTasks, isChromium53,
+  test, expect, type Page, routePlaylist, routeLiveManifest, seedPlaylist, PLAYLIST_URL, enterTab, afterQueuedTasks,
 } from './helpers';
 import type { Locator } from '@playwright/test';
 
@@ -362,9 +362,8 @@ test.describe('Settings navigation', () => {
         supported: typeof document.documentElement.style.scrollBehavior === 'string',
         value: getComputedStyle(element).scrollBehavior,
       }));
-      // The simulation removes post-53 CSSOM, so only the attribute is checked there.
-      expect(policy.supported).toBe(!isChromium53());
-      if (!isChromium53()) expect(policy.value).toBe(expected);
+      expect(policy.supported).toBe(true);
+      expect(policy.value).toBe(expected);
     }
   });
 
@@ -1403,11 +1402,7 @@ test.describe('Settings phone setup card', () => {
     };
   }
 
-  // The QR sits beside its instructions via flex `gap`, so on webOS the spacing
-  // comes entirely from the generated margin fallback. Under the
-  // `chromium-53-simulation` project this is the regression guard for that
-  // generator: a dropped rule collapses the gap to 0 and knocks the text out
-  // of alignment.
+  // The QR sits beside its instructions via flex `gap`.
   test('keeps the QR spaced from its instructions', async ({ page }) => {
     await installFakeSetupService(page, 8890);
 

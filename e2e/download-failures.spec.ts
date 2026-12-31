@@ -2,9 +2,7 @@ import { test, expect, enterTab, routePlaylist, seedPlaylist, liveLoaded, type P
 import { startFaultServer } from './fixtures/fault-server';
 import { routeFault } from './fixtures/fault-route';
 
-// Downloads that fail or stall partway. On chromium-53-simulation the app runs
-// on its own AbortController polyfill, as on webOS 4, where an abort cannot
-// stop a body already arriving; only the app's own timeout can end it.
+// Downloads that fail or stall partway.
 
 const VERIFY_FAILED = 'Unable to connect to or verify this account.';
 

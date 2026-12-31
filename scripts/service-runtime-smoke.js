@@ -30,7 +30,7 @@ var tempRoot = path.join(
   'webos-iptv-service-smoke-' + process.pid + '-' + Date.now()
 );
 var dataDir = path.join(tempRoot, 'nested', 'data');
-require(path.join(buildDir, 'compat')).mkdirRecursive(dataDir);
+fs.mkdirSync(dataDir, { recursive: true });
 
 var server = null;
 var timeout = setTimeout(function () {

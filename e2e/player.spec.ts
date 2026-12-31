@@ -1636,7 +1636,7 @@ test('the player menu sets the aspect ratio and each channel remembers its own',
 
 test('the 1440p setting caps native playback at the cropped 1440p variant', async ({ page }) => {
   await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Web0S Chrome/53.0' });
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Web0S Chrome/108.0' });
   });
   await routePlaylist(page);
   await routeLiveManifest(page);
@@ -1673,7 +1673,7 @@ test('the 1440p setting caps native playback at the cropped 1440p variant', asyn
 test('the player menu pins a video quality and reloads the channel with its bitrate range', async ({ page }) => {
   // The webOS native path is the one that hands the range to the TV.
   await page.addInitScript(() => {
-    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Web0S Chrome/53.0' });
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Web0S Chrome/108.0' });
     document.addEventListener('error', (event) => {
       if (event.isTrusted && event.target instanceof HTMLMediaElement) event.stopImmediatePropagation();
     }, true);

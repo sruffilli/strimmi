@@ -1,5 +1,3 @@
-import { parseUrl } from '../compat';
-
 export function objectValue(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     throw new Error('Invalid setup request');
@@ -23,9 +21,9 @@ export function stringValue(
 
 export function httpUrl(value: unknown, field: string): string {
   const text = stringValue(value, field, 4096);
-  let parsed: ReturnType<typeof parseUrl>;
+  let parsed: URL;
   try {
-    parsed = parseUrl(text);
+    parsed = new URL(text);
   } catch {
     throw new Error(`Invalid ${field}`);
   }

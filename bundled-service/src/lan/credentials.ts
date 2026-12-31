@@ -7,8 +7,7 @@
 
 import * as fs from 'fs';
 import * as path from 'path';
-import { randomBytes } from 'crypto';
-import { padStart, secureRandomInt } from '../compat';
+import { randomBytes, randomInt } from 'crypto';
 import { createLogger } from '../logger';
 
 const log = createLogger('lan');
@@ -46,7 +45,7 @@ function newToken(): string {
 }
 
 function newPairingCode(): string {
-  return padStart(String(secureRandomInt(10000)), 4, '0');
+  return String(randomInt(0, 10000)).padStart(4, '0');
 }
 
 /** A setup token and pairing code, kept by the service for its life. */

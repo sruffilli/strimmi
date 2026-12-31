@@ -1,6 +1,5 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { mkdirRecursive } from '../compat';
 import { createLogger } from '../logger';
 
 const log = createLogger('lan');
@@ -20,7 +19,7 @@ export function resolveDataDir(envOverride?: string): string {
 
   for (const dir of candidates) {
     try {
-      mkdirRecursive(dir);
+      fs.mkdirSync(dir, { recursive: true });
       const probe = path.join(dir, '.probe');
       fs.writeFileSync(probe, 'ok');
       fs.unlinkSync(probe);
@@ -33,7 +32,7 @@ export function resolveDataDir(envOverride?: string): string {
   }
 
   const fallback = '/tmp/iptv-uploads';
-  try { mkdirRecursive(fallback); } catch { /* ignore */ }
+  try { fs.mkdirSync(fallback, { recursive: true }); } catch { /* ignore */ }
   log.warn('resolveDataDir: all candidates failed, falling back to ' + fallback);
   return fallback;
 }

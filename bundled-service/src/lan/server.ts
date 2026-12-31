@@ -9,7 +9,6 @@ import type * as net from 'net';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { bufferFrom, isSafeInteger, parseUrl } from '../compat';
 import {
   parseSetupAction,
   SetupActionStore,
@@ -44,7 +43,7 @@ function getLanIp(): string {
 }
 
 function send(res: http.ServerResponse, status: number, contentType: string, body: string | Buffer): void {
-  const buf = typeof body === 'string' ? bufferFrom(body, 'utf-8') : body;
+  const buf = typeof body === 'string' ? Buffer.from(body, 'utf-8') : body;
   res.writeHead(status, {
     'Content-Type': contentType,
     'Content-Length': buf.length,
@@ -135,9 +134,9 @@ export function startServer(
       : now - entry.last > PAIRING_LOCK_MS || now < entry.last;
 
   async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
-    const urlObj = parseUrl(req.url || '/', 'http://' + (req.headers.host || 'localhost'));
+    const urlObj = new URL(req.url || '/', 'http://' + (req.headers.host || 'localhost'));
     const pathname = urlObj.pathname;
-    const query = urlObj.query;
+    const query = (name: string) => urlObj.searchParams.get(name);
     const host = req.headers.host || ('localhost:' + boundPort);
     // The app reads loopback routes from its own origin; the phone page is
     // same-origin, so no other page on the LAN may read a phone route.
@@ -262,7 +261,7 @@ export function startServer(
           return;
         }
         const id = Number(pathname.slice((ROUTES.setupActions + '/').length));
-        const pending = isSafeInteger(id) &&
+        const pending = Number.isSafeInteger(id) &&
           setupActions.list().some(action => action.id === id);
         sendJson(res, 200, { id, pending });
       } else if (pathname.indexOf(ROUTES.setupActions + '/') === 0 && req.method === 'DELETE') {
@@ -271,7 +270,7 @@ export function startServer(
           return;
         }
         const id = Number(pathname.slice((ROUTES.setupActions + '/').length));
-        const deleted = isSafeInteger(id) && setupActions.remove(id);
+        const deleted = Number.isSafeInteger(id) && setupActions.remove(id);
         sendJson(res, deleted ? 200 : 404, { deleted, id });
       } else {
         send(res, 404, 'text/plain; charset=utf-8',

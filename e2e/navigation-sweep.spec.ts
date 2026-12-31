@@ -685,8 +685,6 @@ for (const s of SCREENS) {
       });
     }
 
-    // The per-key sweep covers the legacy engine; the walk adds no
-    // engine-specific path, so chromium-53-simulation drops @walk.
     test(`a seeded keyboard-only walk on ${s.name}`, { tag: ['@sweep', '@walk'] }, async ({ page }) => {
       test.setTimeout(240_000);
       const errors = watchErrors(page);

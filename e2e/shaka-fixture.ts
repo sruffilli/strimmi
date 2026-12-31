@@ -31,7 +31,7 @@ export async function installShakaStub(
 ): Promise<void> {
   await page.addInitScript(options => {
     if (options.webOS) {
-      Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Web0S Chrome/53.0' });
+      Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Web0S Chrome/108.0' });
     }
     const audioTrack = {
       active: true,

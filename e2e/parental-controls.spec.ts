@@ -4,7 +4,6 @@ import {
   test,
   expect,
   enterTab,
-  isChromium53,
   neuterVideo,
   readUserDataStore,
   routeLiveManifest,
@@ -710,7 +709,6 @@ test('sets options and removes all locks from the Options tab', async ({ page })
 });
 
 test('leaving the manager cancels its catalog loads', async ({ page }) => {
-  test.skip(isChromium53(), 'the legacy AbortController rejects the fetch without cancelling it');
   await seedVodAccount(page);
   let release = () => {};
   const held = new Promise<void>(resolve => { release = resolve; });

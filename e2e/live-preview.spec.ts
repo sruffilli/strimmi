@@ -104,7 +104,7 @@ async function setup(
     };
     if (!stub) return;
     Object.defineProperty(navigator, 'userAgent', {
-      configurable: true, value: 'Web0S Chrome/53.0',
+      configurable: true, value: 'Web0S Chrome/108.0',
     });
     Object.defineProperty(proto, 'readyState', { configurable: true, get: () => 4 });
     Object.defineProperty(proto, 'paused', { configurable: true, get: () => paused });

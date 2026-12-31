@@ -878,7 +878,6 @@ async function storageEstimate(): Promise<QuotaEstimate> {
   if (typeof navigator === 'undefined') return UNKNOWN_QUOTA;
   // estimate() arrived in Chromium 61; older engines, webOS 4's Chromium 53
   // included, have only the prefixed API.
-  // eslint-disable-next-line compat/compat
   const standard = navigator.storage as StorageManager | undefined;
   if (standard && typeof standard.estimate === 'function') return standardEstimate(standard);
   const prefixed = (navigator as Navigator & { webkitTemporaryStorage?: WebkitTemporaryStorage })

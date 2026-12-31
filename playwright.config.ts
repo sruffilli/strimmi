@@ -1,7 +1,6 @@
 import { createHash } from 'crypto';
 import { defineConfig, devices } from '@playwright/test';
 import type { E2EOptions } from './e2e/helpers';
-import { LEGACY_HEADER } from './scripts/chromium-53-simulation.mjs';
 
 // A port of this worktree's own, so E2E runs in parallel worktrees never
 // meet on one server.
@@ -37,9 +36,8 @@ export const E2E_ENV = {
 
 const baseURL = `http://localhost:${E2E_ENV.port}`;
 
-// End-to-end tests drive the real app in headless Chromium (close to the
-// legacy webOS Chromium engine). The preview harness builds the app and serves
-// dist/ on baseURL.
+// End-to-end tests drive the real app in headless Chromium. The preview
+// harness builds the app and serves dist/ on baseURL.
 export default defineConfig<E2EOptions>({
   testDir: './e2e',
   fullyParallel: true,
@@ -62,20 +60,6 @@ export default defineConfig<E2EOptions>({
         ...devices['Desktop Chrome'],
         viewport: { width: 1920, height: 1080 },
       },
-    },
-    // The same suite against a simulated webOS 4 engine, degraded on two axes, both from scripts/chromium-53-simulation.mjs:
-    // - CSS: the preview server rewrites each stylesheet through simulateLegacyEngine() — legacy fallbacks on, post-53 syntax dropped.
-    // - JS: removeApis() deletes every API newer than Chromium 53 before the app loads.
-    {
-      name: 'chromium-53-simulation',
-      use: {
-        ...devices['Desktop Chrome'],
-        viewport: { width: 1920, height: 1080 },
-        extraHTTPHeaders: { [LEGACY_HEADER]: '1' },
-      },
-      // Filtered here rather than skipped at run time, so a shard never
-      // counts a test that will not run.
-      grepInvert: /@walk/,
     },
   ],
   // A fresh build every run: a server already on the port, such as one an

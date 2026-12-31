@@ -7,18 +7,6 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const RELEASES = {
-  'v0.12.2': {
-    'darwin-x64': '7d382f8988ea441e2918d9d935003177affd13d4d160020df6b3d8ee7d65ec2d',
-    'linux-x64': '4e1578efc2a2cc67651413a05ccc4c5d43f6b4329c599901c556f24d93cd0508',
-  },
-  'v8.12.0': {
-    'darwin-x64': 'ca131b84dfcf2b6f653a6521d31f7a108ad7d83f4d7e781945b2eca8172064aa',
-    'linux-x64': '3df19b748ee2b6dfe3a03448ebc6186a3a86aeab557018d77a0f7f3314594ef6',
-  },
-  'v12.21.0': {
-    'darwin-x64': '4d0b5d07d41a16909fdeb41c3158c27bcdccf16231cccf76d5eb6835e2076e90',
-    'linux-x64': 'ab121de3c472d76ec425480b0594e43109ee607bd57c3d5314bdb65fa816bf1c',
-  },
   'v16.19.1': {
     'darwin-arm64': '168f787f457bf645f3fc41e7419b62071db7d42519ce461b1d7ebfc0acbdbfb1',
     'linux-x64': 'ca63da538e02de15b7e974f7a17ce4732cc0d63023942301d30044c472ed9ddd',
@@ -32,7 +20,7 @@ const RELEASES = {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const versions = process.argv.includes('--matrix')
   ? Object.keys(RELEASES)
-  : ['v0.12.2'];
+  : ['v16.19.1'];
 
 function releaseKeyFor(version) {
   const nativeKey = `${process.platform}-${process.arch}`;
@@ -54,7 +42,7 @@ if (!supportedHost) {
 const cacheRoot = path.join(
   os.homedir(),
   '.cache',
-  'webos-iptv-player',
+  'strimmi',
   'node-runtimes',
 );
 

@@ -1,4 +1,3 @@
-import '../polyfills';
 import { cancelM3ULoad, fetchAndParseM3UInWorker } from '../parsers/m3u-loader';
 import { cancelXMLTVLoad, fetchAndParseXMLTVInWorker } from '../parsers/xmltv-loader';
 import { cancelLiveStreamsCatalog, loadLiveStreamsCatalog } from '../services/xtream-client';

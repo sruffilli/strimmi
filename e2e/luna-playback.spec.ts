@@ -38,7 +38,7 @@ const START_MS = 10000;
 
 async function installFakeUms(page: Page, options: FakeUmsOptions): Promise<void> {
   await page.addInitScript(({ options, appId, windowId, startMs }) => {
-    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Web0S Chrome/53.0' });
+    Object.defineProperty(navigator, 'userAgent', { configurable: true, value: 'Web0S Chrome/108.0' });
     // Chromium cannot decode the placeholder or synthetic streams; their
     // trusted errors must not zap the channel. The app's own events pass.
     document.addEventListener('error', (event) => {

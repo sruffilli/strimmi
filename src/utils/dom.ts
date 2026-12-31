@@ -82,7 +82,6 @@ function supportsPreventScroll(): boolean {
 
 export function focusWithoutScroll(el: HTMLElement): void {
   if (supportsPreventScroll()) {
-    // eslint-disable-next-line webos-compat/unsupported-patterns -- feature-detected above
     el.focus({ preventScroll: true });
     return;
   }

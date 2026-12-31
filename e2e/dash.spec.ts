@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
-import { test, expect, isChromium53, routePlaylist, seedPlaylist, liveLoaded } from './helpers';
+import { test, expect, routePlaylist, seedPlaylist, liveLoaded } from './helpers';
 import { DASH_URL, DASH_M3U, DASH_MPD, installShakaStub } from './shaka-fixture';
 
-const shakaVersion = JSON.parse(readFileSync('package.json', 'utf8')).devDependencies['shaka-player'];
+const shakaVersion = JSON.parse(readFileSync('node_modules/shaka-player/package.json', 'utf8')).version;
 
 test('routes an MPD through Shaka and renders its stream info', async ({ page }) => {
   await installShakaStub(page);
@@ -66,9 +66,7 @@ test('loads the real Shaka engine in the desktop preview', async ({ page }) => {
     promiseFinally: typeof Promise.prototype.finally,
     trimStart: typeof String.prototype.trimStart,
   }));
-  expect(beforeShaka).toEqual(isChromium53()
-    ? { promiseFinally: 'undefined', trimStart: 'undefined' }
-    : { promiseFinally: 'function', trimStart: 'function' });
+  expect(beforeShaka).toEqual({ promiseFinally: 'function', trimStart: 'function' });
 
   await page.keyboard.press('Enter');
   await expect(page.locator('#view-player')).toBeVisible();
