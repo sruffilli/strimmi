@@ -1334,6 +1334,13 @@ export const StorageService = {
     set('auto_play', val);
   },
 
+  getAutoAvResync(): boolean {
+    return get<unknown>('auto_av_resync', true) !== false;
+  },
+  setAutoAvResync(val: boolean): void {
+    set('auto_av_resync', val);
+  },
+
   getLivePreview(): boolean {
     return get<unknown>('live_preview', false) === true;
   },

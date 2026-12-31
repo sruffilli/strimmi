@@ -36,6 +36,7 @@ const {
     }[],
     manualEpgSources: [] as ManualEpgSource[],
     autoPlay: false,
+    autoAvResync: true,
     livePreview: false,
     animationMode: 'reduced' as AnimationMode,
     theme: 'midnight' as string,
@@ -89,6 +90,7 @@ const {
         playlistIds: source.playlistIds.slice(),
       }))),
       getAutoPlay: vi.fn(() => state.autoPlay),
+      getAutoAvResync: vi.fn(() => state.autoAvResync),
       getLivePreview: vi.fn(() => state.livePreview),
       getAnimationMode: vi.fn(() => state.animationMode),
       getTheme: vi.fn(() => state.theme),
@@ -132,6 +134,7 @@ const {
         return true;
       }),
       setAutoPlay: vi.fn(),
+      setAutoAvResync: vi.fn((val: boolean) => { state.autoAvResync = val; }),
       setLivePreview: vi.fn((value: boolean) => { state.livePreview = value; }),
       setAnimationMode: vi.fn((value: AnimationMode) => { state.animationMode = value; }),
       setTheme: vi.fn((id: string) => { state.theme = id; }),
@@ -269,6 +272,7 @@ beforeEach(() => {
   state.playlists = [];
   state.manualEpgSources = [];
   state.autoPlay = false;
+  state.autoAvResync = true;
   state.livePreview = false;
   state.animationMode = 'reduced';
   state.theme = 'midnight';

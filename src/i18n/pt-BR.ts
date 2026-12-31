@@ -272,6 +272,8 @@ export const PT_BR_MESSAGES = {
   'settings.timeCorrectionHint': 'Move apenas os horários do guia; a reprodução não muda. Use + se o guia estiver adiantado em relação à transmissão e - se estiver atrasado. Cada passo equivale a 15 minutos; selecione o valor de tempo central para redefinir.',
   'settings.playback': 'Reprodução',
   'settings.autoPlay': 'Reproduzir o último canal assistido ao iniciar',
+  'settings.autoAvResync': 'Ressincronização A/V automática',
+  'settings.autoAvResyncHint': 'Ressincroniza silenciosamente transmissões HLS ao vivo quando áudio e vídeo começam fora de sincronia.',
   'settings.channelCycleMode': 'Canal +/−',
   'settings.channelCycleModeHint': 'Em “Todos os canais”, as teclas Canal +/− percorrem a lista inteira. “Lista de origem” limita a troca de canal ao grupo, aos Favoritos ou à playlist em que a reprodução foi iniciada. Se essa lista ficar vazia, “Todos os canais” será usado automaticamente.',
   'settings.videoQuality': 'Qualidade do vídeo',

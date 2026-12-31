@@ -902,6 +902,7 @@ describe('PlayerPipeline webOS Luna routing', () => {
       variants: [],
       qualityTiers: expect.any(Array),
       masterUrl: 'http://host/a.m3u8',
+      hlsMaster: { url: 'http://host/a.m3u8', text: MASTER },
     });
     expect(pipeline.isLunaActive()).toBe(true);
     expect(video.querySelector('source')).toBeNull();

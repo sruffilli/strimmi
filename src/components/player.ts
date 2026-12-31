@@ -75,6 +75,7 @@ import { createLogger } from '../utils/logger';
 import { t } from '../i18n';
 import { showToast } from './toast';
 import { PlayerPipeline, type PipelineLoadOptions, type PipelineManifest } from './player-pipeline';
+import { probeDemuxedHlsAvSkew } from '../services/av-skew-probe';
 import type { Rectangle } from './player-presentation';
 import {
   PlayerOsd,
@@ -219,6 +220,10 @@ export class Player {
   // resumes, gating the "Resyncing…" message and debouncing repeat presses.
   private resyncing = false;
   private resyncTimer: ReturnType<typeof setTimeout> | null = null;
+  private autoResyncController: AbortController | null = null;
+  private autoResyncPendingSkew: number | null = null;
+  private autoResyncDone = false;
+  private autoResyncDeadline = 0;
   private manifestVariants: StreamVariant[] = []; // HLS master variants for best-effort codec readout
   private qualityTiers: QualityTier[] = [];
   // A Video quality reload keeps the stream's tiers, so the menu row stays.
@@ -550,6 +555,7 @@ export class Player {
       this.markTrackedLiveHealthy();
       this.scheduleDvrDetect(el);
       if (this.resyncing) this.endResync();
+      if (this.autoResyncPendingSkew !== null) this.tryAutoResync();
       this.confirmLiveHistory(el);
       this.finishLunaRestore(el);
       const session = this.catchupSession;
@@ -582,6 +588,7 @@ export class Player {
       }
       this.reconcileLiveDvrPosition(el);
       this.reconcilePendingSeek(el);
+      if (this.autoResyncPendingSkew !== null) this.tryAutoResync();
       this.refreshProgress();
       const session = this.catchupSession;
       // A remainder seek moves currentTime with nothing played yet.
@@ -1062,6 +1069,7 @@ export class Player {
     this.cancelLiveHistoryTimer();
     this.cancelErrorAdvance();
     this.cancelResync();
+    this.cancelAutoResync();
     this.pendingLiveTarget = null;
     this.cancelDvrDetectTimer();
     this.playbackGeneration++;
@@ -1381,6 +1389,7 @@ export class Player {
       this.cancelResync();
       this.osd.updateMessage(t('player.reconnecting'));
     }
+    this.cancelAutoResync(this.resyncing);
     this.recreateVideoEl();
     this.videoEl?.classList.add('active');
     this.loadStream(
@@ -1472,6 +1481,7 @@ export class Player {
     this.movieFileCandidate = false;
     this.promotedTs = false;
     this.demotedTs = false;
+    this.cancelAutoResync();
     this.releaseStream();
     this.emptyVideoEl();
     this.hideOSD();
@@ -1510,6 +1520,7 @@ export class Player {
   }
 
   private loadStream(url: string, extras: Record<string, string> | null, opts?: PipelineLoadOptions): void {
+    this.cancelAutoResync(this.resyncing);
     this.movieFileLoadStarted = false;
     this.tsLiveReported = false;
     this.tsSeekLanded = null;
@@ -1599,6 +1610,33 @@ export class Player {
     this.tracks.applyManifest(manifest);
     this.refreshOsd();
     if (tiersChanged) this.onPlaybackStateChanged();
+    if (
+      manifest.hlsMaster
+      && StorageService.getAutoAvResync()
+      && this.playingLive()
+      && !this.pipeline.isMseActive()
+      && !this.autoResyncDone
+    ) {
+      this.autoResyncController?.abort();
+      const controller = new AbortController();
+      this.autoResyncController = controller;
+      const generation = this.playbackGeneration;
+      const { text, url } = manifest.hlsMaster;
+      void probeDemuxedHlsAvSkew(text, url, controller.signal).then(skew => {
+        if (this.autoResyncController === controller) this.autoResyncController = null;
+        if (generation !== this.playbackGeneration || controller.signal.aborted || this.autoResyncDone) return;
+        if (
+          skew === null
+          || skew < CONFIG.PLAYER.AUTO_RESYNC_MIN_SKEW
+          || skew > CONFIG.PLAYER.AUTO_RESYNC_MAX_SKEW
+        ) {
+          return;
+        }
+        this.autoResyncPendingSkew = skew;
+        this.autoResyncDeadline = Date.now() + CONFIG.PLAYER.AUTO_RESYNC_WINDOW_MS;
+        this.tryAutoResync();
+      });
+    }
   }
 
   // A channel with HTTP headers that never started moves to the next step
@@ -2842,6 +2880,8 @@ export class Player {
       || !Number.isFinite(v.duration) || v.duration <= 0)) return;
     const target = live ? this.liveResyncTarget(v) : Math.max(0, v.currentTime - CONFIG.PLAYER.RESYNC_SEEK_BACK);
     this.dropScrub();
+    this.cancelAutoResync();
+    this.autoResyncDone = true;
     this.resyncing = true;
     this.osd.updateMessage(t('player.resyncing'));
     this.resyncTimer = setTimeout(() => this.endResync(), CONFIG.PLAYER.RESYNC_TIMEOUT);
@@ -2851,6 +2891,44 @@ export class Player {
       log.info('A/V resync — seek', v.currentTime.toFixed(2), '→', target.toFixed(2));
       v.currentTime = target;
     }
+  }
+
+  private cancelAutoResync(keepDone = false): void {
+    if (this.autoResyncController) {
+      this.autoResyncController.abort();
+      this.autoResyncController = null;
+    }
+    this.autoResyncPendingSkew = null;
+    this.autoResyncDeadline = 0;
+    if (!keepDone) this.autoResyncDone = false;
+  }
+
+  private tryAutoResync(): void {
+    if (this.autoResyncPendingSkew === null || this.autoResyncDone) return;
+    if (Date.now() > this.autoResyncDeadline) {
+      this.autoResyncPendingSkew = null;
+      this.autoResyncDeadline = 0;
+      return;
+    }
+    const v = this.videoEl;
+    if (
+      !this.loadPlayed
+      || !v
+      || this.resyncing
+      || v.seeking
+      || this.userPaused
+      || !this.canResyncLive()
+    ) {
+      return;
+    }
+    const target = this.liveResyncTarget(v);
+    if (target === null) return;
+    const skew = this.autoResyncPendingSkew;
+    this.autoResyncPendingSkew = null;
+    this.autoResyncDeadline = 0;
+    this.autoResyncDone = true;
+    log.info('Auto A/V resync — skew', skew.toFixed(2) + 's, seek', v.currentTime.toFixed(2), '→', target.toFixed(2));
+    v.currentTime = target;
   }
 
   private cancelResync(): void {

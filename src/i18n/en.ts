@@ -275,6 +275,8 @@ export const EN_MESSAGES = {
   'settings.manageReminders': 'Manage Reminders ({count})',
   'settings.playback': 'Playback',
   'settings.autoPlay': 'Play the last watched channel on startup',
+  'settings.autoAvResync': 'Auto A/V resync',
+  'settings.autoAvResyncHint': 'Silently resyncs live HLS streams when audio and video start out of sync.',
   'settings.channelCycleMode': 'Channel Up/Down',
   'settings.channelCycleModeHint': 'Global cycles the entire channel list. Active stays within the group, Favorites, or playlist a channel was tuned from, and returns to Global if that view becomes empty.',
   'settings.videoQuality': 'Video quality',

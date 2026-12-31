@@ -274,6 +274,8 @@ export const PL_MESSAGES = {
   'settings.manageReminders': 'Zarządzaj przypomnieniami ({count})',
   'settings.playback': 'Odtwarzanie',
   'settings.autoPlay': 'Odtwarzaj ostatnio oglądany kanał po uruchomieniu',
+  'settings.autoAvResync': 'Automatyczna synchronizacja A/V',
+  'settings.autoAvResyncHint': 'Po cichu synchronizuje transmisje HLS na żywo, gdy dźwięk i obraz zaczynają się z przesunięciem.',
   'settings.channelCycleMode': 'Kanał +/−',
   'settings.channelCycleModeHint': 'Tryb globalny przełącza kanały na całej liście. Tryb „Aktywny widok” ogranicza przełączanie do bieżącej grupy, Ulubionych lub playlisty, z której włączono kanał. Jeśli ten widok jest pusty, aplikacja przechodzi do trybu globalnego.',
   'settings.videoQuality': 'Jakość wideo',

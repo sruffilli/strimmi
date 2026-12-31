@@ -271,6 +271,8 @@ export const TR_MESSAGES = {
   'settings.manageReminders': 'Hatırlatıcıları Yönet ({count})',
   'settings.playback': 'Oynatma',
   'settings.autoPlay': 'Başlangıçta son izlenen kanalı oynat',
+  'settings.autoAvResync': 'Otomatik ses/görüntü eşitleme',
+  'settings.autoAvResyncHint': 'Canlı HLS yayınlarında ses ve görüntü senkron dışı başladığında sessizce yeniden eşitler.',
   'settings.channelCycleMode': 'Kanal Yukarı/Aşağı',
   'settings.channelCycleModeHint': 'Genel, tüm kanal listesinde gezinir. Etkin, kanalın açıldığı grup, Favoriler veya oynatma listesiyle sınırlıdır; görünüm boşalırsa Genel’e döner.',
   'settings.videoQuality': 'Video kalitesi',

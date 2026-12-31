@@ -53,7 +53,7 @@ Open Settings with the Blue key or the Settings tab in the top bar. Categories a
 - Sources - on-demand phone/computer setup button, M3U playlists, and channel management (health checks, reorder, rename, regroup, hide, XMLTV mapping).
 - Program Guide - manual XMLTV URLs, device vs feed time zone, per-source 15-minute time correction, and upcoming reminders.
 - Appearance - built-in color themes and text size (80% to 150%).
-- Playback - default video quality, startup auto-play, and channel zap scope.
+- Playback - default video quality, startup auto-play, automatic A/V resync for skewed HLS streams, and channel zap scope.
 - System - animation mode, reconnect attempts, HTTP header playback mode, OSD timeouts, background refresh intervals, viewing history reset, data refresh, cache cleanup, and full app reset.
 
 Changes apply on Save Changes and discard on Cancel.

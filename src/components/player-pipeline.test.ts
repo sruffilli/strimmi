@@ -1427,6 +1427,7 @@ describe('PlayerPipeline manifest loading', () => {
       }],
       qualityTiers: [{ width: 1280, height: 720, bandwidth: 1, averageBandwidth: 0 }],
       masterUrl: 'http://host/a',
+      hlsMaster: { url: 'http://host/a', text: manifest },
     });
   });
 

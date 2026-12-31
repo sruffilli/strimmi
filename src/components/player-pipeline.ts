@@ -240,6 +240,8 @@ export interface PipelineManifest {
   masterUrl: string;
   /** The master or MPD at masterUrl, when only the bundled service could read it. */
   masterText?: string;
+  /** The raw HLS master playlist fetched directly by the page, for A/V skew probing. */
+  hlsMaster?: { url: string; text: string };
 }
 
 export interface PipelineLoadOptions {
@@ -2569,6 +2571,7 @@ export class PlayerPipeline {
       masterUrl: subtitles.length ? url : '',
       // The page would be refused again, so subtitles start from this text.
       masterText: subtitles.length && viaService ? text : undefined,
+      hlsMaster: !parsed && !viaService ? { url, text } : undefined,
     });
   }
 

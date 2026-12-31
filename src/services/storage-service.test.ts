@@ -129,6 +129,18 @@ describe('StorageService', () => {
     expect(StorageService.getAutoPlay()).toBe(false);
   });
 
+  it('defaults auto A/V resync to on while respecting an explicit off preference', () => {
+    expect(StorageService.getAutoAvResync()).toBe(true);
+    StorageService.setAutoAvResync(false);
+    expect(StorageService.getAutoAvResync()).toBe(false);
+    StorageService.setAutoAvResync(true);
+    expect(StorageService.getAutoAvResync()).toBe(true);
+    localStorage.setItem('iptv_auto_av_resync', 'null');
+    expect(StorageService.getAutoAvResync()).toBe(true);
+    localStorage.setItem('iptv_auto_av_resync', 'false');
+    expect(StorageService.getAutoAvResync()).toBe(false);
+  });
+
   it('validates and persists the animation mode', () => {
     expect(StorageService.getAnimationMode()).toBe('reduced');
     StorageService.setAnimationMode('full');

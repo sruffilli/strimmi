@@ -154,6 +154,10 @@ export const CONFIG = {
     START_OVER_ARCHIVE_RETRY: 60_000, // ms before an Xtream archive listing that failed is asked for again
     RESYNC_SEEK_BACK: 0.5,      // manual A/V resync: seconds to seek back to force a native-pipeline flush
     RESYNC_TIMEOUT: 8000,       // ms safety cap to clear the "Resyncing…" message if `playing` never fires
+    AUTO_RESYNC_MIN_SKEW: 0.5,  // s: minimum demuxed-HLS video/audio PTS skew before firing a silent flush seek
+    AUTO_RESYNC_MAX_SKEW: 60,   // s: ignore implausible PTS differences beyond this cap
+    AUTO_RESYNC_WINDOW_MS: 12000, // ms after skew detection to wait for a seekable playing state
+    AUTO_RESYNC_PROBE_TIMEOUT_MS: 4000, // ms budget for fetching demuxed media playlists and TS heads
     PLAYBACK_RATE_MEDIA_POLL_MS: 250, // wait cadence for the native pipeline's video.mediaId
     PLAYBACK_RATE_MEDIA_TIMEOUT: 5000, // max wait for video.mediaId before rejecting a rate change
     PLAYBACK_RATE_LUNA_TIMEOUT: 3000, // max wait for com.webos.media/setPlayRate

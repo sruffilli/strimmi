@@ -87,6 +87,7 @@ Active keys:
 | `iptv_last_channel` | `{ index, key?, stream?, exact? }` | Last played channel: its array index, stable channel key, stream hash (URL with rotating tokens dropped, plus headers and DRM options), and exact hash (URL as written). Autoplay resolves exact, then stream, then key, then index | Navigation state |
 | `iptv_show_hidden_channels` | `boolean` | Whether normal lists reveal hidden channels in a dimmed state | Preference |
 | `iptv_auto_play` | `boolean` | Whether startup automatically plays the selected channel | Preference |
+| `iptv_auto_av_resync` | `boolean` | Whether live demuxed HLS streams run one silent flush seek when initial A/V PTS skew is detected (default `true`) | Preference |
 | `iptv_live_reconnect_attempts` | `number` | Live channel reconnection limit (0–5, or unlimited) | Preference |
 | `iptv_number_entry_osd_timeout_ms` | `number` | Timeout for direct channel-number entry OSD | Preference |
 | `iptv_player_osd_timeout_ms` | `number` | Auto-hide timeout for the player OSD | Preference |

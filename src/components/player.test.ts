@@ -34,6 +34,7 @@ vi.mock('../services/epg-service', () => ({
 vi.mock('../services/storage-service', () => ({
   StorageService: {
     getVodProxy: vi.fn(() => false),
+    getAutoAvResync: vi.fn(() => true),
     getLastChannel: vi.fn(() => null), setLastChannel: vi.fn(),
     getSubtitlePref: vi.fn(), setSubtitlePref: vi.fn(),
     getAudioPref: vi.fn(), setAudioPref: vi.fn(),
@@ -63,6 +64,9 @@ vi.mock('../services/storage-service', () => ({
   },
 }));
 vi.mock('./toast', () => ({ showToast: vi.fn() }));
+vi.mock('../services/av-skew-probe', () => ({
+  probeDemuxedHlsAvSkew: vi.fn(async () => null as number | null),
+}));
 
 import { Player } from './player';
 import { PlayerPipeline } from './player-pipeline';
@@ -82,6 +86,7 @@ import {
   streamUrlMime,
 } from '../utils/url';
 import { StorageService } from '../services/storage-service';
+import { probeDemuxedHlsAvSkew } from '../services/av-skew-probe';
 import { t } from '../i18n';
 import { showToast } from './toast';
 import { CONFIG } from '../config';
@@ -6335,5 +6340,123 @@ describe('Player live DVR programme start and chapter navigation', () => {
     nextBtn.getBoundingClientRect = () => new DOMRect(120, 10, 40, 40);
     container.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 135, clientY: 25 }));
     expect(live.currentTime).toBe(3000);
+  });
+
+  describe('auto A/V resync', () => {
+    const DEMUXED_MASTER = {
+      url: 'http://host/live/master.m3u8',
+      text: [
+        '#EXTM3U',
+        '#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="a",NAME="IT",DEFAULT=YES,URI="audio.m3u8"',
+        '#EXT-X-STREAM-INF:BANDWIDTH=3000000,AUDIO="a"',
+        'video.m3u8',
+      ].join('\n'),
+    };
+    const manifestWith = (hlsMaster?: { url: string; text: string }) => ({
+      audio: [],
+      subtitles: [],
+      closedCaptions: [],
+      variants: [],
+      qualityTiers: [],
+      masterUrl: '',
+      hlsMaster,
+    });
+
+    beforeEach(() => {
+      vi.mocked(StorageService.getAutoAvResync).mockReturnValue(true);
+      vi.mocked(probeDemuxedHlsAvSkew).mockReset();
+      vi.mocked(probeDemuxedHlsAvSkew).mockResolvedValue(null);
+    });
+
+    it('triggers one silent flush seek when skewed demuxed HLS is detected and setting is On', async () => {
+      vi.mocked(probeDemuxedHlsAvSkew).mockResolvedValue(1.98);
+      const { video: live } = fakeLiveVideo(0, 60, 30);
+      let seekCount = 0;
+      let current = 30;
+      Object.defineProperty(live, 'currentTime', {
+        configurable: true,
+        get: () => current,
+        set: (val: number) => { seekCount += 1; current = val; },
+      });
+      player.init(live);
+      player.play(0);
+
+      (player as unknown as { applyPipelineManifest(m: unknown): void })
+        .applyPipelineManifest(manifestWith(DEMUXED_MASTER));
+      await vi.waitFor(() => expect(probeDemuxedHlsAvSkew).toHaveBeenCalledOnce());
+
+      // Not yet played -> defers until playing fires.
+      expect(seekCount).toBe(0);
+      live.dispatchEvent(new Event('playing'));
+      expect(seekCount).toBe(1);
+      expect(current).toBe(30 - CONFIG.PLAYER.RESYNC_SEEK_BACK);
+      expect(container.textContent).not.toContain('Resyncing');
+
+      // Fires at most once per play.
+      live.dispatchEvent(new Event('playing'));
+      live.dispatchEvent(new Event('timeupdate'));
+      expect(seekCount).toBe(1);
+    });
+
+    it('does not probe or seek when Auto A/V resync is Off', async () => {
+      vi.mocked(probeDemuxedHlsAvSkew).mockResolvedValue(1.98);
+      vi.mocked(StorageService.getAutoAvResync).mockReturnValue(false);
+      const { video: live } = fakeLiveVideo(0, 60, 30);
+      player.init(live);
+      player.play(0);
+      live.dispatchEvent(new Event('playing'));
+
+      (player as unknown as { applyPipelineManifest(m: unknown): void })
+        .applyPipelineManifest(manifestWith(DEMUXED_MASTER));
+      await Promise.resolve();
+      expect(probeDemuxedHlsAvSkew).not.toHaveBeenCalled();
+      expect(live.currentTime).toBe(30);
+    });
+
+    it('does not seek when skew is below threshold or on muxed HLS without hlsMaster', async () => {
+      vi.mocked(probeDemuxedHlsAvSkew).mockResolvedValue(0.3);
+      const { video: live } = fakeLiveVideo(0, 60, 30);
+      player.init(live);
+      player.play(0);
+      live.dispatchEvent(new Event('playing'));
+
+      (player as unknown as { applyPipelineManifest(m: unknown): void })
+        .applyPipelineManifest(manifestWith(undefined));
+      expect(probeDemuxedHlsAvSkew).not.toHaveBeenCalled();
+
+      (player as unknown as { applyPipelineManifest(m: unknown): void })
+        .applyPipelineManifest(manifestWith(DEMUXED_MASTER));
+      await vi.waitFor(() => expect(probeDemuxedHlsAvSkew).toHaveBeenCalledOnce());
+      live.dispatchEvent(new Event('timeupdate'));
+      expect(live.currentTime).toBe(30);
+    });
+
+    it('does not fire after a manual resyncAV on the same play', async () => {
+      let resolveSkew!: (v: number | null) => void;
+      vi.mocked(probeDemuxedHlsAvSkew).mockImplementation(
+        () => new Promise<number | null>(resolve => { resolveSkew = resolve; }),
+      );
+      const { video: live } = fakeLiveVideo(0, 60, 30);
+      let seekCount = 0;
+      let current = 30;
+      Object.defineProperty(live, 'currentTime', {
+        configurable: true,
+        get: () => current,
+        set: (val: number) => { seekCount += 1; current = val; },
+      });
+      player.init(live);
+      player.play(0);
+      live.dispatchEvent(new Event('playing'));
+
+      (player as unknown as { applyPipelineManifest(m: unknown): void })
+        .applyPipelineManifest(manifestWith(DEMUXED_MASTER));
+      player.resyncAV();
+      expect(seekCount).toBe(1);
+      resolveSkew(2.0);
+      await Promise.resolve();
+      live.dispatchEvent(new Event('playing'));
+      live.dispatchEvent(new Event('timeupdate'));
+      expect(seekCount).toBe(1);
+    });
   });
 });

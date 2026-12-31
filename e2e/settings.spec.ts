@@ -1539,3 +1539,27 @@ test.describe('Settings phone setup card', () => {
     }
   });
 });
+
+test('Auto A/V resync defaults to On and persists when toggled Off', async ({ page }) => {
+  await routePlaylist(page);
+  await seedPlaylist(page);
+
+  await page.goto('/');
+  await liveLoaded(page);
+  await enterTab(page, 'settings');
+  await page.locator('[data-settings-target="playback"]').click();
+
+  const toggle = page.locator('#auto-av-resync');
+  await expect(toggle.locator('.toggle-option.active')).toHaveAttribute('data-value', 'on');
+  await toggle.locator('[data-value="off"]').click();
+  await expect(toggle.locator('.toggle-option.active')).toHaveAttribute('data-value', 'off');
+  await page.locator('#save-settings').click();
+
+  await expect.poll(() => page.evaluate(() => localStorage.getItem('iptv_auto_av_resync'))).toBe('false');
+
+  await page.reload();
+  await liveLoaded(page);
+  await enterTab(page, 'settings');
+  await page.locator('[data-settings-target="playback"]').click();
+  await expect(page.locator('#auto-av-resync .toggle-option.active')).toHaveAttribute('data-value', 'off');
+});
