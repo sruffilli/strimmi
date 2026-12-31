@@ -1,4 +1,4 @@
-import type { Action, CatchupInfo, Channel, PlaylistEntry, Programme, VodItem, SeriesItem } from '../types';
+import type { Action, CatchupInfo, Channel, PlaylistEntry, Programme } from '../types';
 import { SpatialNav, isFocusMove } from '../navigation/spatial-nav';
 import { Focus, type FocusScope } from '../navigation/focus-scope';
 import { InputMode } from '../navigation/input-mode';
@@ -34,10 +34,9 @@ import {
 
 // [M6 declutter] Search was pruned to fast local Channels + EPG Programmes only.
 // Movies/Series rails, Xtream account/catalog loading, AI search (Ask mode), AI query
-// expansion, AI program translation, and AI genre badges were removed from this UI
-// surface. Underlying search-engine, ask-search, search-expansion, and program-genres
-// modules remain dormant for upstream cherry-picks. Keep `settledOn: () => true` so
-// pure local non-AI Cyrillic <-> Latin transliteration in the search worker stays on.
+// expansion, AI program translation, and AI genre badges were removed. Keep
+// `settledOn: () => true` so pure local non-AI Cyrillic <-> Latin transliteration
+// in the search worker stays on.
 const NO_EXPANSION: SearchExpansionReader = {
   alternativesFor: () => undefined,
   settledOn: () => true,
@@ -71,9 +70,6 @@ export interface SearchHandlers {
   onBack: () => void;
   onPlayChannel: (index: number, catchup?: CatchupInfo) => void;
   onPlayLiveDvr?: (index: number, targetMs: number, optimistic?: boolean) => void;
-  // [M6 declutter] Optional unused compatibility hooks while app.ts drops Movies/Series wiring.
-  onOpenMovie?: (account: PlaylistEntry, vod: VodItem) => void;
-  onOpenSeries?: (account: PlaylistEntry, series: SeriesItem) => void;
 }
 
 // The result the remote was on, by what it shows rather than where it sat:
@@ -401,18 +397,12 @@ export class Search {
     this.resumePrompt.hide();
   }
 
-  /** [M6 declutter] AI program translation retired from Search; kept as no-ops for app.ts compatibility. */
-  syncTranslation(): void {}
-
-  releaseTranslation(): void {}
-
   deactivate(): void {
     if (this.active) this.leftFocus = this.focusTarget(this.focusScope.focusKey);
     // A query typed but not yet run has no session to run on.
     if (this.queryFrame !== null) this.cancelScheduledQuery();
     this.engine.deactivate();
     this.keptForResume = false;
-    this.releaseTranslation();
     this.cancelPendingFocus();
     this.queryPending = false;
   }
@@ -1008,12 +998,6 @@ export class Search {
     this.handlers.onPlayChannel(channelIndex, undefined);
   }
 
-  // The program rows on screen translate once the results stop changing; a
-  // pending query shows none, so typing sends nothing.
-  private showTranslations(): void {
-    // [M6 declutter] AI program translation retired from Search.
-  }
-
   private render(): void {
     this.syncProgramStride();
     const q = this.query.trim();
@@ -1071,7 +1055,6 @@ export class Search {
       </div>
     `);
     this.restoreVirtualOffsets();
-    this.showTranslations();
   }
 
   private createVirtualizer(

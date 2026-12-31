@@ -70,8 +70,6 @@
 .channel-item.focused .channel-number,
 .channel-item.focused .channel-now,
 .channel-item.focused .channel-remaining,
-.sidebar-ch-item.focused .sidebar-ch-num,
-.sidebar-ch-item.focused .sidebar-ch-prog,
 .sidebar-ch-item.focused .ch-num,
 .sidebar-ch-item.focused .ch-now,
 .menu-item.focused .menu-item-value {
@@ -102,7 +100,7 @@
   cursor: pointer;
 }
 
-[data-focusable]:not(.catalog-tile):not(.detail-icon-btn):not(.catalog-remove-mark):not(.episode-row):not(.group-item):not(.channel-item):not(.sidebar-ch-item):not(.menu-item):not(.settings-nav-item):not(.epg-channel-item):not(.epg-pip-slot):not(.settings-pip-slot).focused {
+[data-focusable]:not(.catalog-tile):not(.group-item):not(.channel-item):not(.sidebar-ch-item):not(.menu-item):not(.settings-nav-item):not(.epg-channel-item):not(.epg-pip-slot):not(.settings-pip-slot).focused {
   background: var(--focus-bg);
   color: var(--focus-ink);
   border-color: var(--focus-bg) !important;
@@ -137,12 +135,4 @@
   background: var(--bg-primary);
   color: var(--text-primary);
   box-shadow: 0 0 0 2px var(--accent);
-}
-
-.epg-programme.focused {
-  background: var(--focus-bg) !important;
-  color: var(--focus-ink) !important;
-  border-color: var(--focus-bg) !important;
-  box-shadow: var(--focus-shadow);
-  z-index: 10;
 }

@@ -162,8 +162,6 @@ export class PlayerTracks {
     return count;
   }
 
-  closeSubtitleSearch(): void {}
-
   // Whether an offset-capable subtitle is currently active (a subtitle is on and it's a
   // path whose cues we can shift — not the native-compositor CC).
   private subtitleOffsetAvailable(): boolean {

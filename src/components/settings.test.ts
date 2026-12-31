@@ -2182,7 +2182,6 @@ describe('Settings on-demand Phone Setup', () => {
       undefined,
       undefined,
       undefined,
-      undefined,
       options,
     );
   }
@@ -2458,7 +2457,7 @@ describe('Settings live corner PiP', () => {
     const onExpandPip = vi.fn();
     settings.focusScope.dispose();
     settings = new Settings(
-      container, onSave, onChannelsChanged, undefined, undefined, undefined, undefined, undefined,
+      container, onSave, onChannelsChanged, undefined, undefined, undefined, undefined,
       { onExpandPip },
     );
     settings.render();
@@ -2502,7 +2501,7 @@ describe('Settings live corner PiP', () => {
     let currentPip: Channel | null = sampleChannel('Rai 1');
     settings.focusScope.dispose();
     settings = new Settings(
-      container, onSave, onChannelsChanged, undefined, undefined, undefined, undefined, undefined,
+      container, onSave, onChannelsChanged, undefined, undefined, undefined, undefined,
       { getPipChannel: () => currentPip, onExpandPip },
     );
     settings.render();
@@ -2532,7 +2531,7 @@ describe('Settings live corner PiP', () => {
   it('returns focus from PiP into .settings-scroll when a focusable control is laid out', () => {
     settings.focusScope.dispose();
     settings = new Settings(
-      container, onSave, onChannelsChanged, undefined, undefined, undefined, undefined, undefined,
+      container, onSave, onChannelsChanged, undefined, undefined, undefined, undefined,
       { getPipChannel: () => sampleChannel('Rai 1') },
     );
     settings.render();

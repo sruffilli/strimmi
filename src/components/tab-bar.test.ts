@@ -31,7 +31,6 @@ beforeEach(() => {
     onSwitch, onEnter, onSearchQuery, onSearchLeave, onSearchClose,
     onLockNow, onUnlock,
   });
-  bar.setSections(true); // Xtream by default
   bar.setShown(true);
 });
 
@@ -82,16 +81,6 @@ describe('TabBar', () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it('ignores setSections(true) and setAccounts(...) (M6 declutter no-ops)', () => {
-    bar.setSections(true);
-    bar.setAccounts([
-      { id: 'a1', name: 'Alpha', url: 'http://host/a', source: 'xtream', xtream: { username: 'u', password: 'p' } },
-    ], 'a1');
-    expect(items()).toEqual(['Guide', 'Settings', 'Search']);
-    expect(document.querySelector('.account-avatar')).toBeNull();
-    expect(bar.accountMenuOpen).toBe(false);
   });
 
   it('focus() puts the ring on the active tab', () => {
@@ -500,7 +489,6 @@ describe('TabBar inline search', () => {
   });
 
   it('caps the expanded box width so it does not span the whole bar (M3U-only leaves a big gap)', () => {
-    bar.setSections(false); // M3U-only: only Guide / Settings / Search, so the gap is largest
     bar.setActive('search');
     bar.focus();
     press('select'); // expands

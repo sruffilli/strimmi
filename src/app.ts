@@ -196,8 +196,6 @@ class App {
       const request = liveParentalRequest(channel, preview ? 'preview' : 'play');
       if (!ask && !ParentalControlService.decision(request).allowed) return false;
       return ParentalControlService.authorize(request, () => {
-        // Back from live playback goes to Guide, never to a catalog it replaced.
-        if (!preview) this.leaveCatalogs();
         if (!preview && !this.isCurrentView('player')) this.showView('player');
         action();
       });
@@ -240,7 +238,6 @@ class App {
       () => this.openParentalControls(),
       (name, proceed) => this.authorizeLiveEditing(name, proceed),
       (id, proceed, turnOff) => this.authorizeSourceRemoval(id, proceed, turnOff),
-      () => Promise.resolve(),
       {
         getPipChannel: () => this.livePreview?.getSettingsPipChannel() ?? null,
         onExpandPip: () => this.livePreview?.expandEpgPip(),
@@ -553,12 +550,6 @@ class App {
     }
     this.epgRefresher.schedule(true);
 
-    const playlists = StorageService.getPlaylists();
-    const xtreamAccounts = playlists
-      .filter((playlist) =>
-        playlist.source === 'xtream' && playlist.xtream && isSourceEnabled(playlist));
-    this.tabBar.setSections(xtreamAccounts.length > 0);
-    this.tabBar.setAccounts(xtreamAccounts, this.activeXtreamAccount()?.id ?? '');
     this.tabBar.setParentalLock(ParentalControlService.viewingLock);
     this.channelList.render();
     this.sidebar.refresh();
@@ -610,10 +601,6 @@ class App {
         // channels if the user navigates back from settings (e.g. with BACK).
         PlaylistService.reset();
         EpgService.reset();
-        // No account at all: drop Movies/Series (Xtream-only) and any stale
-        // account avatars so the docked tab bar shows Live/Settings/Search only.
-        this.tabBar.setSections(false);
-        this.tabBar.setAccounts([], '');
         this.tabBar.setParentalLock(ParentalControlService.viewingLock);
         this.channelList.render();
         this.settings.render();
@@ -623,10 +610,6 @@ class App {
       }
 
       const dockTabs = (): void => {
-        const enabled = StorageService.getPlaylists().filter(isSourceEnabled);
-        const xtreamAccounts = enabled.filter((p) => p.source === 'xtream' && p.xtream);
-        this.tabBar.setSections(enabled.some((p) => p.source === 'xtream'));
-        this.tabBar.setAccounts(xtreamAccounts, this.activeXtreamAccount()?.id ?? '');
         this.tabBar.setParentalLock(ParentalControlService.viewingLock);
       };
       // Guide shows at once and the keys work throughout: its list fills in
@@ -823,12 +806,6 @@ class App {
     this.showView('settings');
   }
 
-  private leaveCatalogs(): void {
-    // [M6 declutter] Movies/Series views removed; still dismiss any stale VOD PIN prompt.
-    const pending = ParentalControlService.pendingRequest()?.target.kind;
-    if (pending === 'vod-item' || pending === 'series-item') this.parentalPinPrompt.dismiss();
-  }
-
   private showView(name: ViewName, preserveChannelFocus = false, resumeChannelFocus = false): void {
     const previousView = this.viewStack[this.viewStack.length - 1];
     // [M6 declutter] Auto-stop the temporary :16888 setup server whenever
@@ -846,9 +823,6 @@ class App {
       this.viewStack = ['settings'];
     }
     this.historyDropdown?.close('view-change');
-    if (name !== 'search' && name !== 'player') {
-      this.leaveCatalogs();
-    }
     this.livePreview?.beforeViewChange(name);
     if (name !== 'channels') {
       this.returnToSettingsAfterEdit = false;
@@ -864,7 +838,6 @@ class App {
     this.epgGrid.dismissPrompt(); // never let the catch-up prompt linger across a view change
     if (name !== 'epg') this.epgGrid.leaveView();
     if (name !== 'channels') this.channelList.leaveView();
-    if (name !== 'search') this.search.releaseTranslation();
     this.search.dismissPrompt();
     this.settings.dismissPrompt();
     this.reminderManager.dismissPrompt();
@@ -873,7 +846,6 @@ class App {
       else hide(el);
     }
     syncTabBarOverArt();
-    if (name === 'search') this.search.syncTranslation();
     if (name === 'channels') {
       if (this.liveLocksStale) {
         this.liveLocksStale = false;
@@ -1262,11 +1234,6 @@ class App {
     log.info('Xtream account switched', 'event=xtream.account.switched',
       `reload=${String(account.id !== previous)}`, `relock=${String(relock)}`);
     this.searchPrewarm.schedule('account');
-    this.tabBar.setAccounts(
-      StorageService.getPlaylists()
-        .filter((p) => p.source === 'xtream' && p.xtream && isSourceEnabled(p)),
-      account.id,
-    );
     this.reopenAccountSection(account);
     if (account.id === previous) return Promise.resolve();
     this.stopPreviewOfUnloadedChannel();

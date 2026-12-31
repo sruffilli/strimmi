@@ -29,28 +29,11 @@
 #video-player::cue(.red) { color: #ff6666; }
 #video-player::cue(.blue) { color: #6666ff; }
 
-/* ASS/SSA sidecar subtitles (VOD) are drawn by assjs into this overlay, which
-   sits over the video plane (z-index 1) and below the OSD/menu (z-index 60).
-   It matches the video's fixed 1920x1080 box so assjs aligns cues with the
-   picture; pointer-events:none so it never intercepts remote/pointer input. */
-#ass-overlay {
-  position: fixed;
-  top: 0;
-  left: 0;
-  width: 1920px;
-  height: 1080px;
-  z-index: 2;
-  pointer-events: none;
-}
-
 /* Player overlays use a fixed dark palette for video readability; accents still
    follow the theme. The light variant is opt-in via "Player overlay". */
 .player-osd,
-.up-next-prompt,
 .player-sidebar,
 .player-menu,
-.subs-overlay,
-.subs-offset-card,
 .number-entry,
 .live-preview-message {
   --text-primary: #e8e8e8;
@@ -70,32 +53,24 @@
 [data-overlay-blur="off"] .player-sidebar .sidebar-group-panel,
 [data-overlay-blur="off"] .player-sidebar .sidebar-channel-panel,
 [data-overlay-blur="off"] .player-menu,
-[data-overlay-blur="off"] .subs-overlay,
-[data-overlay-blur="off"] .subs-offset-card,
 [data-overlay-blur="off"] .number-entry {
   backdrop-filter: none;
 }
 
 /* Frosted — opaque light glass. Cohesive with light themes; over dark video it
    reads as a bright card. */
-[data-overlay="frosted"] .up-next-prompt,
 [data-overlay="frosted"] .player-sidebar .sidebar-group-panel,
 [data-overlay="frosted"] .player-sidebar .sidebar-channel-panel,
 [data-overlay="frosted"] .player-menu,
-[data-overlay="frosted"] .subs-overlay,
-[data-overlay="frosted"] .subs-offset-card,
 [data-overlay="frosted"] .number-entry,
 [data-overlay="frosted"] .live-preview-message {
   background: var(--overlay-frosted-bg);
   border-color: rgba(0, 0, 0, 0.1);
 }
 
-[data-overlay="frosted"] .up-next-prompt,
 [data-overlay="frosted"] .player-sidebar.groups-expanded,
 [data-overlay="frosted"] .player-sidebar.channels-only .sidebar-channel-panel,
 [data-overlay="frosted"] .player-menu,
-[data-overlay="frosted"] .subs-overlay,
-[data-overlay="frosted"] .subs-offset-card,
 [data-overlay="frosted"] .number-entry,
 [data-overlay="frosted"] .live-preview-message {
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28);
@@ -108,11 +83,8 @@
 }
 
 [data-overlay="frosted"] .player-osd,
-[data-overlay="frosted"] .up-next-prompt,
 [data-overlay="frosted"] .player-sidebar,
 [data-overlay="frosted"] .player-menu,
-[data-overlay="frosted"] .subs-overlay,
-[data-overlay="frosted"] .subs-offset-card,
 [data-overlay="frosted"] .number-entry,
 [data-overlay="frosted"] .live-preview-message {
   --text-primary: #1f2430;
@@ -215,20 +187,15 @@
 .osd-now-label,
 .osd-programme-title-text,
 .osd-programme-time > span,
-.osd-programme .program-translation-label.is-title,
 .osd-next-label,
 .osd-next-title,
 .osd-next-time,
-.osd-vod-detail,
 .osd-time-current,
 .osd-time-end,
 .osd-scrub-label,
 .osd-dvr-offset,
 .osd-dvr-live > span,
-.osd-tooltip,
-.osd-next-episode-label,
-.osd-next-episode-time,
-.osd-next-episode-actions button > span:last-child {
+.osd-tooltip {
   min-width: 0;
   max-width: 100%;
   overflow: hidden;
@@ -461,11 +428,6 @@
 .osd-remaining {
   color: var(--text-muted);
   font-size: 22px;
-}
-
-.osd-programme-title .program-translation-label {
-  margin-left: 16px;
-  max-width: 50%;
 }
 
 .osd-progress-row {
@@ -710,26 +672,11 @@
   display: none;
 }
 
-.osd-translate[aria-pressed="true"] {
-  background: var(--overlay-chip);
-}
-
 .osd-controls button.focused {
   background: var(--focus-bg);
   color: var(--focus-ink);
   border-color: var(--focus-bg);
   box-shadow: var(--focus-shadow);
-}
-
-.osd-tools .osd-translate {
-  width: auto;
-  min-width: 96px;
-  padding: 0 20px;
-}
-
-.osd-translate .edit-key {
-  margin-right: 6px;
-  border-radius: 50%;
 }
 
 .osd-tooltip {
@@ -863,190 +810,8 @@
   text-align: center;
 }
 
-.osd-channel + .osd-message,
-.osd-vod-detail + .osd-message {
+.osd-channel + .osd-message {
   margin-top: 20px;
-}
-
-.up-next-prompt {
-  position: absolute;
-  right: 80px;
-  bottom: 64px;
-  display: flex;
-  background: rgba(12, 15, 22, 0.88);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 20px;
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.62);
-}
-
-.player-osd:not(.hidden) ~ .up-next-prompt,
-.player-menu.visible ~ .up-next-prompt,
-#subtitle-search:not(.hidden) ~ .up-next-prompt,
-#subtitle-offset:not(.hidden) ~ .up-next-prompt {
-  display: none;
-}
-
-.up-next-prompt button {
-  transform: none !important;
-  display: flex;
-  align-items: center;
-  padding: 16px 20px;
-  border: 0;
-  background: transparent;
-  color: inherit;
-  line-height: 1.25;
-  font-family: inherit;
-  font-size: 24px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.up-next-prompt [data-next-play] {
-  flex-direction: column;
-  align-items: stretch;
-  max-width: 620px;
-  border-radius: var(--radius) 0 0 var(--radius);
-}
-
-.up-next-prompt button.focused {
-  box-shadow: none;
-}
-
-.up-next-prompt.navigating button.focused,
-.up-next-prompt button.focused:hover {
-  box-shadow: inset 0 0 0 2px currentColor;
-}
-
-.up-next-prompt [data-next-cancel] {
-  --focus-ring: var(--overlay-divider);
-  border-left: 1px solid var(--overlay-divider);
-  border-radius: 0 var(--radius) var(--radius) 0;
-}
-
-.up-next-action {
-  display: flex;
-  align-items: center;
-}
-
-.up-next-action > span + span {
-  margin-left: 12px;
-}
-
-.up-next-time {
-  padding-left: 8px;
-  display: flex;
-  justify-content: flex-end;
-  flex: 1 0 auto;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-/* LG Smart UI ignores tabular-nums; Condensed's 4 is slightly wider than 0. */
-.up-next-time > span {
-  width: calc(1ch + 0.25px);
-  flex-shrink: 0;
-}
-
-.up-next-title {
-  margin-top: 4px;
-  margin-left: calc(22px * var(--font-scale) + 12px);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  text-align: left;
-  font-size: 22px;
-  font-weight: 400;
-  color: var(--text-secondary);
-}
-
-.osd-next-episode {
-  --art-width: calc(384px * var(--font-scale));
-  display: flex;
-  gap: 24px;
-}
-
-.osd-next-episode .is-poster {
-  --art-width: calc(144px * var(--font-scale));
-}
-
-.osd-next-episode-thumb {
-  border-radius: var(--radius);
-  background: var(--overlay-chip);
-}
-
-.osd-next-episode-body {
-  flex: 1;
-  min-width: 0;
-}
-
-.osd-next-episode-label {
-  color: var(--text-secondary);
-  font-size: 20px;
-  font-weight: 600;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-}
-
-.osd-next-episode-title {
-  margin-top: 4px;
-}
-
-/* An episode's "S1 E2 · Title" under its series name, playing or up next. */
-.osd-vod-detail {
-  color: var(--text-secondary);
-  font-size: 28px;
-}
-
-.osd-channel + .osd-vod-detail {
-  margin-top: 4px;
-}
-
-.osd-next-episode-time {
-  margin-top: 8px;
-  color: var(--text-secondary);
-  font-size: 24px;
-}
-
-.osd-next-episode-actions {
-  display: flex;
-  gap: 12px;
-  margin-top: 16px;
-}
-
-.osd-next-episode-actions button {
-  display: inline-flex;
-  min-width: 0;
-  max-width: 100%;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 20px;
-  border: 1px solid var(--overlay-chip);
-  border-radius: var(--radius);
-  background: var(--overlay-chip);
-  color: var(--text-primary);
-  font-family: inherit;
-  font-size: 22px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.osd-next-episode-icon {
-  display: inline-flex;
-  flex-shrink: 0;
-  width: calc(22px * var(--font-scale));
-  height: calc(22px * var(--font-scale));
-}
-
-.osd-next-episode-icon svg {
-  width: 100%;
-  height: 100%;
-}
-
-.osd-next-episode-actions button.focused {
-  background: var(--focus-bg);
-  color: var(--focus-ink);
-  border-color: var(--focus-bg);
-  box-shadow: var(--focus-shadow);
 }
 
 /* Player sidebar overlay (Magic Remote / left key) — floating rounded glass card.
@@ -1721,49 +1486,6 @@ html[data-animation="full"] .player-sidebar.visible.group-picker-hint .sidebar-p
 .menu-icon svg { display: block; width: 24px; height: 24px; }
 .player-menu .menu-item.focused .menu-icon { color: var(--focus-ink); }
 
-/* Phone Remote: the setup QR code and how to connect, under the Back row.
-   The QR code and address set the panel's width; the instructions wrap. */
-.player-menu .menu-phone {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin-top: 16px;
-  text-align: center;
-}
-
-/* Shrinks as the text grows, so the pairing code stays on screen at 150%. */
-.player-menu .menu-phone-qr {
-  width: calc(280px / var(--font-scale));
-  height: calc(280px / var(--font-scale));
-  margin-bottom: 16px;
-}
-
-/* Zero intrinsic width: the text fills the width the QR code and address set. */
-.player-menu .menu-phone-text,
-.player-menu .menu-phone-status {
-  align-self: stretch;
-  width: 0;
-  min-width: 100%;
-  font-size: 20px;
-  color: var(--text-secondary);
-}
-
-.player-menu .menu-phone-text + .menu-phone-text {
-  margin-top: 12px;
-}
-
-.player-menu .menu-phone-value {
-  margin-bottom: 12px;
-  font-size: 28px;
-  font-weight: 600;
-  color: var(--text-primary);
-  word-break: break-all;
-}
-
-.player-menu .menu-phone-code {
-  font-size: 32px;
-}
-
 /* Current audio track shown on the "Audio Track" row */
 .player-menu .menu-item-value {
   margin-left: auto;
@@ -1797,17 +1519,6 @@ html[data-animation="full"] .player-sidebar.visible.group-picker-hint .sidebar-p
   color: var(--focus-ink);
 }
 
-/* An action that is never checked marks itself with the AI icon in the check column. */
-.player-menu .menu-check.menu-check-ai {
-  color: inherit;
-}
-
-.player-menu .menu-check-ai .ai-icon {
-  width: 0.8em;
-  height: 0.8em;
-  margin-right: 0;
-}
-
 .player-menu .menu-check.menu-back {
   color: var(--text-primary);
   font-size: 26px;
@@ -1822,194 +1533,9 @@ html[data-animation="full"] .player-sidebar.visible.group-picker-hint .sidebar-p
   text-overflow: ellipsis;
 }
 
-/* An AI translation: the name truncates; its "· AI · EN" note never does. */
-.player-menu .menu-track-label.menu-track-ai {
-  display: flex;
-  align-items: baseline;
-}
-
-.player-menu .menu-track-name {
-  flex: 0 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.player-menu .menu-track-note {
-  flex: none;
-  margin-left: 0.25em;
-}
-
 .player-menu .menu-item.unavailable {
   opacity: 0.4;
 }
 .player-menu .menu-item.unavailable.focused {
   opacity: 0.6;
-}
-
-/* Subtitle search overlay — centered modal over the player */
-.subs-overlay {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  display: flex;
-  flex-direction: column;
-  width: 1100px;
-  max-height: 600px;
-  background: rgba(30, 30, 50, 0.95);
-  border-radius: calc(var(--radius) * 1.5);
-  padding: 24px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  backdrop-filter: blur(16px);
-  overflow: hidden;
-  /* Under the menu and sidebar, which open over it and take its keys. */
-  z-index: 65;
-}
-
-.subs-overlay-header {
-  flex: none;
-  font-size: 32px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 16px;
-}
-
-.subs-search-input {
-  flex: none;
-  width: 100%;
-  box-sizing: border-box;
-  margin-bottom: 16px;
-  padding: 12px 16px;
-  font-family: inherit;
-  font-size: 24px;
-  color: var(--text-primary);
-  background: var(--bg-tertiary);
-  border: 2px solid transparent;
-  border-radius: var(--radius);
-  outline: none;
-}
-
-.subs-search-input:focus {
-  border-color: var(--focus-ring);
-}
-
-.subs-list {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.subs-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 12px 16px;
-  font-size: 22px;
-  color: var(--text-secondary);
-  border-radius: calc(var(--radius) * 0.75);
-  margin-bottom: 4px;
-  cursor: pointer;
-}
-
-.subs-row-label {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-
-.subs-count {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  gap: 5px;
-  font-size: 20px;
-  color: var(--text-muted);
-  font-variant-numeric: tabular-nums;
-}
-
-.subs-count svg {
-  width: 16px;
-  height: 16px;
-}
-
-.subs-row.focused {
-  background: var(--accent-dim);
-  color: #fff;
-  box-shadow: none !important;
-}
-
-.subs-row.focused .subs-count {
-  color: #fff;
-}
-
-.subs-status {
-  font-size: 24px;
-  color: var(--text-secondary);
-  text-align: center;
-}
-
-#subtitle-offset {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  /* Over the menu and sidebar: it keeps the keys while open. */
-  z-index: 80;
-  pointer-events: none;
-}
-
-.subs-offset-card {
-  pointer-events: auto;
-  min-width: 360px;
-  padding: 32px 40px;
-  border-radius: calc(var(--radius) * 1.5);
-  background: var(--overlay-bg);
-  backdrop-filter: blur(16px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: var(--text-primary);
-  text-align: center;
-  box-shadow: 0 8px 40px rgba(0, 0, 0, 0.6);
-}
-
-.subs-offset-title {
-  font-size: 24px;
-  color: var(--text-secondary);
-  margin-bottom: 12px;
-}
-
-.subs-offset-value {
-  font-size: 56px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  margin-bottom: 16px;
-}
-
-.subs-offset-hint {
-  font-size: 20px;
-  color: var(--text-muted);
-  margin-bottom: 20px;
-}
-
-.subs-offset-reset {
-  display: inline-block;
-  padding: 10px 28px;
-  border-radius: var(--radius);
-  border: 1px solid transparent;
-  background: rgba(255, 255, 255, 0.1);
-  color: var(--text-primary);
-  font-size: 20px;
-}
-
-.subs-offset-reset.focused,
-.subs-offset-reset:hover {
-  background: var(--accent-dim);
-  border-color: var(--focus-ring);
-  color: #fff;
 }

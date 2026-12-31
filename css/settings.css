@@ -30,10 +30,6 @@
   background: var(--bg-primary);
 }
 
-.settings-view.has-settings-pip .settings-general-row {
-  flex-wrap: wrap;
-}
-
 .settings-view.has-settings-pip .settings-advanced-group {
   flex: 0 0 150px;
 }
@@ -349,29 +345,8 @@ html[data-animation="essential"] .settings-nav-list .settings-nav-item {
   color: var(--text-primary);
 }
 
-.settings-general-row {
-  display: flex;
-  gap: 28px;
-}
-
-.settings-general-row > .settings-section {
-  min-width: 0;
-}
-
 .settings-general-language {
   flex: 1 0 calc(116px + 150px * var(--font-scale));
-}
-
-.settings-general-device {
-  /* Sized to the longest locale and LAN URL at 100%–130%; shrinks at 140%–150%
-     when a wider sidebar leaves less room beside Language. */
-  flex: 0 1 calc(302px + 536px * var(--font-scale));
-  padding-bottom: 24px;
-}
-
-.settings-general-device > .settings-section-title {
-  margin-bottom: 24px;
-  padding-left: 0;
 }
 
 /* Aligns with the device setup card above it. */
@@ -590,8 +565,7 @@ html[data-animation="essential"] .settings-nav-list .settings-nav-item {
   height: 26px;
 }
 
-#manage-parental-controls:disabled,
-#ai-test-connection.is-busy {
+#manage-parental-controls:disabled {
   cursor: default;
   opacity: 0.38;
 }
@@ -684,12 +658,7 @@ html[data-animation="essential"] .settings-nav-list .settings-nav-item {
   color: var(--text-primary);
 }
 
-.settings-field label .settings-domain {
-  color: var(--accent);
-  font-weight: 700;
-}
-
-/* Custom single-select dropdown (Preferred subtitle language). */
+/* Custom single-select dropdown. */
 .dropdown {
   position: relative;
   display: inline-grid;
@@ -797,62 +766,6 @@ html[data-animation="essential"] .settings-nav-list .settings-nav-item {
   background: var(--focus-bg);
   color: var(--focus-ink);
   box-shadow: none !important;
-}
-
-#os-pref-lang {
-  min-width: calc(320px * var(--font-scale));
-}
-
-#os-pref-lang .dropdown-trigger {
-  transform: none;
-}
-
-/* Only the three-column menu sizes against the full settings row. */
-#os-language-picker {
-  position: relative;
-}
-
-#os-pref-lang.language-search {
-  position: static;
-}
-
-#os-pref-lang.language-search .dropdown-menu {
-  right: auto;
-  width: calc(960px * var(--font-scale));
-  min-width: 960px;
-  max-width: 100%;
-  overflow: visible;
-  max-height: none;
-  padding: 0;
-  border: 0;
-  background: transparent;
-}
-
-#os-language-results {
-  --language-line: calc(26px * var(--font-scale));
-  display: flex;
-  flex-wrap: wrap;
-  max-height: calc(20px + 6 * (24px + var(--language-line)));
-  overflow-y: auto;
-  margin-top: 6px;
-  padding: 8px 10px;
-  background: var(--bg-secondary);
-  border: 2px solid var(--border);
-  border-radius: var(--radius);
-}
-
-#os-language-results .dropdown-option {
-  flex: 0 0 calc(100% / 3);
-  min-width: 0;
-  min-height: 0;
-  line-height: var(--language-line);
-  transform: none;
-}
-
-#os-language-results .dropdown-option.focused {
-  outline: none;
-  background: var(--focus-bg);
-  color: var(--focus-ink);
 }
 
 .settings-input {
@@ -1009,19 +922,6 @@ html[data-animation="essential"] .settings-nav-list .settings-nav-item {
 [data-text-size="150"] .device-setup-card .setup-url,
 [data-text-size="150"] .device-setup-card .setup-pairing-code {
   font-size: 26px;
-}
-
-.upload-box-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.upload-box-list .upload-entries {
-  flex: 1;
-}
-
-.upload-entries .settings-field label {
-  color: var(--text-primary);
 }
 
 .setup-qr {
@@ -1357,74 +1257,6 @@ html[data-animation="essential"] .settings-nav-list .settings-nav-item {
   opacity: 1;
 }
 
-/* Xtream accounts: a card per account so its four credential fields, the
-   Check/Remove actions and the inline status line stay grouped. */
-.xtream-card {
-  padding: 24px;
-  margin-bottom: 18px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: 16px;
-}
-
-.xtream-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 16px;
-}
-
-.xtream-fields .settings-field { flex: 1 1 220px; }
-.xtream-fields .settings-field.wide { flex: 2 1 320px; }
-.xtream-fields .settings-field.xtream-output {
-  flex: 0 1 auto;
-  width: max-content;
-  max-width: 100%;
-}
-
-.xtream-output > label { white-space: nowrap; }
-
-.xtream-output .dropdown {
-  width: 100%;
-  min-width: 220px;
-}
-
-.xtream-card-foot {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-top: 16px;
-}
-
-.xtream-card-foot .source-toggle {
-  min-width: auto;
-  justify-content: flex-start;
-  padding-right: 8px;
-  padding-left: 0;
-}
-
-.ai-test-row {
-  align-items: center;
-}
-
-/* The section intro sits under its title like the first setting would. */
-.settings-item-hint.ai-intro {
-  margin: 0 0 20px;
-}
-
-.xtream-status,
-.ai-status {
-  flex: 1;
-  min-width: 0;
-  font-size: 20px;
-  color: var(--text-muted);
-  word-break: break-word;
-}
-
-.xtream-status.ok,
-.ai-status.ok { color: var(--accent); }
-.xtream-status.err,
-.ai-status.err { color: var(--danger); }
-
 /* Theme picker: focusable swatch tiles. Each tile carries its own data-theme, so
    its mini app-mock (tab bar, focused channel tile, list rows, status dots) and
    its own surfaces/text render in that theme's colors. */
@@ -1574,75 +1406,4 @@ html[data-animation="essential"] .settings-nav-list .settings-nav-item {
 .theme-swatch.focused {
   border-color: var(--focus-bg) !important;
   box-shadow: 0 0 0 3px var(--focus-bg), var(--focus-shadow);
-}
-
-/* The New theme tile keeps the swatch's frame and height: a hidden mock
-   sizes it like its neighbors, and the plus sits centered over it. A button
-   lays out no flex items of its own on every engine, so nothing here relies
-   on the button being a flex container. */
-.theme-swatch-new-art {
-  position: relative;
-  display: block;
-}
-
-.theme-swatch-new-art .theme-swatch-preview {
-  visibility: hidden;
-}
-
-.theme-swatch-new-icon {
-  position: absolute;
-  top: 0;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-secondary);
-}
-
-.theme-swatch-new-icon svg {
-  width: 44px;
-  height: 44px;
-}
-
-.theme-actions {
-  display: flex;
-  gap: 16px;
-  margin-top: 24px;
-}
-
-.theme-actions .btn {
-  min-width: 200px;
-  height: 58px;
-}
-
-.theme-actions .btn:disabled {
-  cursor: default;
-  opacity: 0.38;
-}
-
-/* The Live categories card button: the summary keeps the button's own text
-   color. The new badge is a filled --success pill with near-black text, which
-   reads at 5.6:1 or better in every theme; on the focused button (white text
-   on --accent-dim) a white border separates it from the fill. */
-.xtream-live-categories-value {
-  margin-left: 12px;
-}
-
-.xtream-live-categories-new {
-  margin-left: 12px;
-  padding: 2px 12px;
-  border: 1px solid var(--success);
-  border-radius: 999px;
-  color: #111;
-  background: var(--success);
-  font-size: 20px;
-  font-style: normal;
-  font-weight: 600;
-  white-space: nowrap;
-}
-
-.xtream-live-categories.focused .xtream-live-categories-new {
-  border-color: var(--focus-ink);
 }

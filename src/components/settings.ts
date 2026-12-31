@@ -417,7 +417,6 @@ export class Settings {
     private authorizeSourceRemoval:
       (id: string, proceed: () => void, turnOff?: boolean) => void =
       (_id, proceed) => proceed(),
-    _syncUploads: () => Promise<void> = () => this.refreshUploads(),
     private readonly pipOptions?: {
       getPipChannel?: () => Channel | null;
       onExpandPip?: () => void;
@@ -1098,8 +1097,7 @@ export class Settings {
 
     this.enter();
     // [M6 declutter] Only query /info when the user explicitly started the
-    // temporary :16888 setup server. Upload UI was removed so syncUploads is
-    // no longer triggered on open.
+    // temporary :16888 setup server.
     if (this.setupRunning && !this.setupStarting) {
       void this.refreshSetupInfo();
     }
@@ -2656,8 +2654,4 @@ export class Settings {
     // Even a failed reset may have replaced the code the card shows.
     await this.refreshSetupInfo();
   }
-
-  // [M6 declutter] Upload UI was removed from Settings; keep this hook as a
-  // no-op so callers stay typed while UploadClient remains dormant.
-  async refreshUploads(): Promise<void> {}
 }

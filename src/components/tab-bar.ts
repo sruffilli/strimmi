@@ -1,4 +1,4 @@
-import type { Action, PlaylistEntry } from '../types';
+import type { Action } from '../types';
 import { html, raw } from '../utils/dom';
 import { morph } from '../utils/morph';
 import { formatTime } from '../utils/time';
@@ -151,14 +151,6 @@ export class TabBar {
       this.focusIndex = Math.max(0, this.sections.findIndex((s) => s.id === this.active));
     }
     if (this._shown) this.render();
-  }
-
-  setSections(_hasXtream: boolean): void {
-    // Sections stay permanently fixed to Guide, Settings, and Search.
-  }
-
-  setAccounts(_accounts: PlaylistEntry[], _selectedId: string): void {
-    // AccountSwitcher slot removed from the tab bar.
   }
 
   // A playlist still arriving shows its progress along the bar's lower edge.

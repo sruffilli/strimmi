@@ -244,8 +244,7 @@
   color: var(--warning);
 }
 
-/* Outranks the shared .epg-mapping-ai rule whatever the stylesheet order;
-   the row's gap spaces the tags. */
+/* The row's gap spaces the tags. */
 .suggestion-review .suggestion-review-tags em.is-accent {
   margin-right: 0;
 }

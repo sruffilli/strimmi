@@ -194,8 +194,6 @@ function mkHandlers() {
     onReleaseTabBar: vi.fn(),
     onBack: vi.fn(),
     onPlayChannel: vi.fn(),
-    onOpenMovie: vi.fn(),
-    onOpenSeries: vi.fn(),
   };
 }
 

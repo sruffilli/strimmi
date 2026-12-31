@@ -283,17 +283,6 @@
   border-color: var(--warning);
 }
 
-.parental-row.parental-ai-row {
-  height: 58px;
-  color: var(--accent);
-  font-weight: 600;
-  border-color: var(--border);
-}
-
-.parental-row.parental-ai-row.is-busy {
-  color: var(--text-secondary);
-}
-
 .parental-suggest-row svg {
   flex: 0 0 24px;
   width: 24px;
@@ -364,7 +353,6 @@
 }
 
 .parental-row.focused,
-.parental-row.parental-ai-row.is-busy.focused,
 .parental-pin-actions button.focused {
   color: var(--focus-ink);
   background: var(--focus-bg);
@@ -374,7 +362,6 @@
 
 .parental-row.focused strong,
 .parental-row.focused small,
-.parental-row.focused .parental-ai-stop,
 .parental-row.focused .lock-badge.is-unlocked {
   color: var(--focus-ink-sub);
 }
@@ -612,14 +599,4 @@
   background: transparent !important;
   border-color: transparent !important;
   box-shadow: none !important;
-}
-
-.parental-ai-row .parental-ai-stop {
-  display: inline-flex;
-  align-items: center;
-  margin-left: auto;
-  gap: 8px;
-  color: var(--text-muted);
-  font-size: 20px;
-  white-space: nowrap;
 }

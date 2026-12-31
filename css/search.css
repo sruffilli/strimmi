@@ -21,7 +21,6 @@
   margin-right: -64px;
   padding: 10px 12px 12px 64px;
 }
-.search-bar { margin-bottom: 32px; }
 .search-input {
   width: 100%;
   box-sizing: border-box;
@@ -41,28 +40,8 @@
 }
 .search-results { display: block; }
 .search-empty { margin-top: 40px; }
-/* Movies and series are still loading under the channel and program results. */
+/* Results still loading under the channel and program results. */
 .search-loading-more { margin-top: 12px; }
-/* Names what else was searched in a band below the results, outside the
-   scroller, which gives the band its bottom padding: it shows wherever focus
-   is and covers no result. */
-.search-view.search-view-hinted {
-  height: calc(100% - 64px * var(--font-scale));
-  padding-bottom: 0;
-}
-/* Sized like the app's bottom legend bars (.edit-hints.catalog-manage-hints),
-   growing with the text size. */
-.catalog-hint.search-expanded {
-  position: absolute;
-  left: 64px;
-  right: 64px;
-  bottom: 0;
-  height: calc(64px * var(--font-scale));
-  line-height: calc(64px * var(--font-scale));
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
 
 .search-virtual-section { margin-bottom: 16px; }
 
@@ -150,11 +129,6 @@
 }
 
 .search-programs { margin: 0 0 16px; }
-.search-program-list {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
 /* Fixed height: the list is virtualized, so programRowStride() in search.ts
    must stay this height plus the 8px row gap. The 76px is the title and
    channel lines (30px*1.3 + 22px*1.3 = 67.6px), which grow with --font-scale;
@@ -213,15 +187,6 @@
 .search-program-row.focused .search-program-time,
 .search-program-row.focused .search-program-channel {
   color: var(--focus-ink-sub);
-}
-/* The AI mark before a translated title grows with the title, as a label's mark does. */
-.search-program-title .ai-icon.is-title-mark {
-  font-size: 1em;
-  vertical-align: -0.15em;
-}
-/* The AI mark before an AI genre sits as close as the separator's spaces. */
-.search-program-channel .ai-icon {
-  margin-right: 0.25em;
 }
 .search-program-action {
   flex: none;
@@ -354,49 +319,4 @@
   box-shadow:
     0 0 0 3px rgb(var(--danger-rgb) / 0.24),
     0 0 20px rgb(var(--danger-rgb) / 0.35);
-}
-
-/* AI search: a compact action at the right of the results' first line, which
-   it shares with the first section heading, or with the AI summary or the
-   failure note when one shows; it takes no row of its own. */
-.search-ask { position: relative; }
-/* Centered on the first heading's line (.search-view .catalog-rail-title:
-   32px type at line-height 1.25), whatever the text size. */
-.search-ask-anchor {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 1;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  max-width: 45%;
-  height: calc(40px * var(--font-scale));
-}
-.btn.search-ask-action { min-width: 0; max-width: 100%; }
-/* Drawn like the same icon in the Settings sidebar and the rails' Manage pencil;
-   the AI summary starts with it too, as the button's label does. */
-.search-ask-summary .catalog-action-icon {
-  margin-right: 12px;
-  color: var(--text-primary);
-  vertical-align: -3px;
-}
-.search-ask-action .catalog-action-icon svg,
-.search-ask-summary .catalog-action-icon svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.8;
-  stroke-linejoin: round;
-}
-.search-ask-label {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.search-ask-line {
-  max-width: 52%;
-  min-height: calc(40px * var(--font-scale));
-  margin: 0 0 16px;
-  font-size: 26px;
-  color: var(--text-secondary);
 }

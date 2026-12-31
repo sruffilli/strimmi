@@ -719,25 +719,7 @@
   background: var(--bg-tertiary);
 }
 
-/* The AI mark stands where a color key's cap would. */
-.preview-list-hints .ai-icon {
-  width: 22px;
-  height: 22px;
-  margin-right: 0;
-}
-
-.preview-list-hints .ai-icon svg {
-  fill: currentColor;
-  stroke: none;
-}
-
-/* Hovers like the Guide's clickable hint (epg.css); its box overhangs so its
-   label sits where a plain hint's would. */
-.preview-list-hints .preview-list-translate {
-  margin-right: -10px;
-  margin-left: -10px;
-}
-
+/* Hovers like the Guide's clickable hint (epg.css). */
 .edit-action[data-edit-action="yellow"] {
   gap: 0;
 }
@@ -777,9 +759,7 @@
 }
 
 .edit-key.key-red { background: var(--remote-key-red); }
-.edit-key.key-green { background: var(--remote-key-green); }
 .edit-key.key-yellow { background: var(--remote-key-yellow); }
-.edit-key.key-blue { background: var(--remote-key-blue); }
 
 .edit-key.key-ok,
 .edit-key.key-back {
@@ -970,9 +950,7 @@
   font-size: 20px;
 }
 
-/* An AI pick still waits for the user, so it takes the accent, not a status color;
-   so does a likely AI suggestion in the suggestion review. */
-.epg-mapping-ai,
+/* A likely AI suggestion in the suggestion review takes the accent, not a status color. */
 .suggestion-review-tags em.is-accent {
   display: inline-block;
   margin-right: 10px;
