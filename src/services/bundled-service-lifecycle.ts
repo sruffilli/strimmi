@@ -6,10 +6,10 @@ import { setServicePort } from './service-http';
 
 const log = createLogger('BundledService');
 
-// [M6 declutter] The local LAN server (:16888) is now strictly on-demand from
-// Settings -> Sources and auto-stops after 10 minutes of idle time, on leaving
-// Settings, or when the app is backgrounded. Boot/resume auto-start is bypassed;
-// getDevMode() stays active standalone so developer-mode reminder alerts work.
+// The local LAN server (:16888) is strictly on-demand from Settings -> Sources
+// and auto-stops after 10 minutes of idle time, on leaving Settings, or when
+// the app is backgrounded. getDevMode() stays active standalone so
+// developer-mode reminder alerts work without opening a LAN port.
 export const SETUP_SERVER_IDLE_MS = 10 * 60 * 1000;
 
 export interface BundledServiceHost {
@@ -20,8 +20,6 @@ export interface BundledServiceHost {
   // Developer Mode was checked.
   onReady(): Promise<void>;
   onSetupChanged(): void;
-  onCompanionRequest(): void;
-  onUploadsChanged(): void;
 }
 
 // The app's side of the bundled service: queries Developer Mode on boot without
@@ -55,8 +53,8 @@ export class BundledServiceLifecycle {
       lastVisibility = document.visibilityState;
       if (document.visibilityState === 'hidden') {
         this.host.onBackground();
-        // [M6 declutter] Do not auto-restart :16888 on foreground resume;
-        // stop the temporary setup server only if it is active or starting.
+        // Do not auto-restart :16888 on foreground resume; stop the temporary
+        // setup server only if it is active or starting.
         if (this.running || this.starting || this.events) {
           log.info('App backgrounded — stopping temporary setup server');
           this.stopSetupServer();
@@ -313,9 +311,9 @@ export class BundledServiceLifecycle {
   }
 
   /**
-   * Subscribe to the bundled service's `serviceEvents` push channel. Upload
-   * changes refresh the managed upload list; phone setup changes consume the
-   * queued Playlist, Xtream, or EPG action and reload channel data. No polling.
+   * Subscribe to the bundled service's `serviceEvents` push channel. Phone
+   * setup changes consume queued setup actions and reload channel data. No
+   * polling.
    *
    * Subscription is best-effort: if Luna isn't available (desktop/e2e) or
    * the subscribe call fails, we silently fall back to the explicit
@@ -340,14 +338,7 @@ export class BundledServiceLifecycle {
           if (resp && typeof resp === 'object' &&
               (resp as { event?: unknown }).event === 'setup-changed') {
             this.host.onSetupChanged();
-            return;
           }
-          if (resp && typeof resp === 'object' &&
-              (resp as { event?: unknown }).event === 'companion-request') {
-            this.host.onCompanionRequest();
-            return;
-          }
-          this.host.onUploadsChanged();
         },
         onFailure: (err: unknown) => {
           log.warn('serviceEvents subscription failed:', JSON.stringify(err));

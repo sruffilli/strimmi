@@ -32,8 +32,6 @@ function host(): BundledServiceHost {
     onStop: vi.fn(() => { order.push('onStop'); }),
     onReady: vi.fn<BundledServiceHost['onReady']>(async () => {}),
     onSetupChanged: vi.fn(),
-    onCompanionRequest: vi.fn(),
-    onUploadsChanged: vi.fn(),
   };
 }
 
@@ -198,11 +196,8 @@ describe('BundledServiceLifecycle', () => {
     expect(h.onReady).toHaveBeenCalled();
     reply('serviceEvents', { subscribed: true });
     reply('serviceEvents', { event: 'setup-changed' });
-    reply('serviceEvents', { event: 'companion-request' });
-    reply('serviceEvents', { event: 'uploads-changed' });
+    reply('serviceEvents', { event: 'unknown' });
     expect(h.onSetupChanged).toHaveBeenCalledTimes(1);
-    expect(h.onCompanionRequest).toHaveBeenCalledTimes(1);
-    expect(h.onUploadsChanged).toHaveBeenCalledTimes(1);
   });
 
   it('asks for Developer Mode only until one query answers', async () => {

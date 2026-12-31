@@ -18,8 +18,7 @@ import {
   flushCacheWrites,
 } from './services/idb-cache';
 import { SetupClient } from './services/setup-client';
-// [M6 declutter] CompanionClient, Movies, and Series views were removed from
-// app wiring; dormant service modules stay on disk for upstream cherry-picking.
+// [M6 declutter] Movies and Series views were removed from app wiring.
 import { SearchIndexPrewarmer } from './services/search-index-store';
 import { CATALOG_STORE, EPG_STORE } from './services/idb-schema';
 import type { SearchPrewarmSource } from './workers/tasks';
@@ -106,9 +105,6 @@ class App {
     onStop: () => { this.settings?.syncSetupServerState(false); },
     onReady: () => this.syncAfterServiceStart(),
     onSetupChanged: () => { void this.queueDeviceSetupSync(); },
-    // [M6 declutter] Companion remote and upload UI removed; backend stays dormant.
-    onCompanionRequest: () => {},
-    onUploadsChanged: () => {},
   });
   private readonly playlistRefresher = new PlaylistRefresher({
     loadGeneration: () => this.loadGeneration,
@@ -258,7 +254,6 @@ class App {
       () => this.openParentalControls(),
       (name, proceed) => this.authorizeLiveEditing(name, proceed),
       (id, proceed, turnOff) => this.authorizeSourceRemoval(id, proceed, turnOff),
-      // [M6 declutter] Upload UI removed; pass no-op reconciler.
       () => Promise.resolve(),
       {
         getPipChannel: () => this.livePreview?.getSettingsPipChannel() ?? null,

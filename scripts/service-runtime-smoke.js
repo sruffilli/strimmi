@@ -29,7 +29,7 @@ var tempRoot = path.join(
   os.tmpdir(),
   'webos-iptv-service-smoke-' + process.pid + '-' + Date.now()
 );
-var dataDir = path.join(tempRoot, 'nested', 'uploads');
+var dataDir = path.join(tempRoot, 'nested', 'data');
 require(path.join(buildDir, 'compat')).mkdirRecursive(dataDir);
 
 var server = null;
@@ -72,7 +72,7 @@ function expectStatus(response, status, route) {
 }
 
 function cleanup() {
-  ['alpha.m3u', 'alpha.json', 'service.log', 'service.log.1'].forEach(function (name) {
+  ['service.log', 'service.log.1'].forEach(function (name) {
     var file = path.join(dataDir, name);
     if (fs.existsSync(file)) fs.unlinkSync(file);
   });
@@ -135,7 +135,6 @@ startServer(0, dataDir).then(function (bound) {
   return request(bound.port, 'GET', '/').then(function (pageResponse) {
     var page = pageResponse.body;
     if (pageResponse.status !== 200 || page.indexOf('<style>') < 0 ||
-        // [M6 declutter] app-tabs removed from phone setup page; assert setup-card directly.
         page.indexOf('<script src=') >= 0 || page.indexOf('id="setup-card"') < 0) {
       throw new Error('GET / did not serve the built phone page: HTTP ' + pageResponse.status);
     }
@@ -191,34 +190,9 @@ startServer(0, dataDir).then(function (bound) {
         });
       }).then(function (deleteResponse) {
         expectStatus(deleteResponse, 200, 'DELETE /setup-actions/:id');
-        var playlist = '#EXTM3U\n#EXTINF:-1,Alpha\nhttp://host/a\n';
-        return request(
-          bound.port,
-          'POST',
-          '/uploads?name=Alpha.m3u&token=' + encodeURIComponent(token),
-          playlist
-        ).then(function (uploadResponse) {
-          var upload = expectStatus(uploadResponse, 200, 'POST /uploads');
-          if (upload.id !== 'alpha' || upload.count !== 1) {
-            throw new Error('Upload metadata validation failed');
-          }
-          return request(bound.port, 'GET', '/uploads').then(function (listResponse) {
-            var uploads = expectStatus(listResponse, 200, 'GET /uploads');
-            if (uploads.length !== 1 || uploads[0].id !== 'alpha') {
-              throw new Error('Upload listing failed');
-            }
-            return request(bound.port, 'GET', '/uploads/alpha.m3u');
-          }).then(function (readResponse) {
-            if (readResponse.status !== 200 || readResponse.body !== playlist) {
-              throw new Error('Upload readback failed');
-            }
-          });
-        });
       });
     });
   });
-}).then(function () {
-  return companionSmoke();
 }).then(function () {
   return manifestFetchSmoke();
 }).then(function () {
@@ -291,57 +265,6 @@ function inspectionSmoke() {
       if (count < 1 || count > 64 || compressed !== 16) reject(new Error('inspection budget or zlib'));
       else resolve();
     }, 150);
-  });
-}
-
-// The phone remote relay: a held phone command, taken and answered by the
-// TV over loopback, and the state long-poll, on a server of its own.
-function companionSmoke() {
-  var events = [];
-  return startServer(0, dataDir, function (event) { events.push(event); }).then(function (bound) {
-    var port = bound.port;
-    var close = function (error) {
-      return new Promise(function (resolve, reject) {
-        bound.server.close(function () {
-          if (error) reject(error);
-          else resolve();
-        });
-      });
-    };
-    return request(port, 'GET', '/info').then(function (response) {
-      var token = /token=([a-f0-9]+)/.exec(expectStatus(response, 200, '/info').setupUrl)[1];
-      var phone = request(
-        port,
-        'POST',
-        '/companion/command?token=' + token,
-        JSON.stringify({ type: 'key', action: 'up' })
-      );
-      return new Promise(function (resolve) { setTimeout(resolve, 50); }).then(function () {
-        if (events.indexOf('companion-request') < 0) throw new Error('Companion request was not pushed');
-        return request(port, 'GET', '/companion/requests');
-      }).then(function (queueResponse) {
-        var queued = expectStatus(queueResponse, 200, 'GET /companion/requests');
-        if (queued.length !== 1 || queued[0].command.action !== 'up') {
-          throw new Error('Companion queue validation failed');
-        }
-        return request(port, 'POST', '/companion/requests/' + queued[0].id, JSON.stringify({ ok: true }));
-      }).then(function (replyResponse) {
-        expectStatus(replyResponse, 200, 'POST /companion/requests/:id');
-        return phone;
-      }).then(function (phoneResponse) {
-        if (expectStatus(phoneResponse, 200, 'POST /companion/command').ok !== true) {
-          throw new Error('Companion reply was not relayed');
-        }
-        return request(port, 'PUT', '/companion/state', JSON.stringify({ section: 'live' }));
-      }).then(function (putResponse) {
-        expectStatus(putResponse, 200, 'PUT /companion/state');
-        return request(port, 'GET', '/companion/state?token=' + token);
-      }).then(function (stateResponse) {
-        if (expectStatus(stateResponse, 200, 'GET /companion/state').state.section !== 'live') {
-          throw new Error('Companion state readback failed');
-        }
-      });
-    }).then(function () { return close(); }, close);
   });
 }
 

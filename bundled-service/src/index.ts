@@ -4,26 +4,25 @@
  * Resolves the data dir, binds the Luna service, and wires up each feature
  * module:
  *
- * - LAN setup and uploads over HTTP + Luna (lan/, setup/)
+ * - LAN setup over HTTP + Luna (lan/, setup/)
  * - Reminder alerts through dev-mode interactive createAlert (reminder/)
  * - Manifest fetch that carries the channel's headers (fetch/)
  * - Loopback stream proxy that plays a header-gated stream (proxy/)
  * - The TV's per-app picture aspect ratio (aspect/)
  *
- * Off webOS (local testing), it falls back to a direct upload HTTP
- * listener and a loopback proxy on IPTV_PROXY_PORT (default 47390) whose
+ * Off webOS (local testing), it falls back to a direct HTTP listener
+ * and a loopback proxy on IPTV_PROXY_PORT (default 47390) whose
  * POST /open, /touch, and /close stand in for the Luna methods;
  * IPTV_PROXY_ALLOW_LOOPBACK=1 lets it reach an upstream on this machine.
  */
 
 import { registerLanService, startLanStandalone } from './lan/service';
-import { resolveDataDir } from './upload/store';
+import { resolveDataDir } from './lan/data-dir';
 import { registerReminderService } from './reminder/service';
 import { registerManifestFetchService } from './fetch/service';
 import { registerProxyService, startProxyStandalone } from './proxy/service';
 import { registerAspectService } from './aspect/service';
 import { anonymousLunaCall } from './palmbus';
-import { createVolumeControl } from './companion/audio';
 import { installServiceLog, serviceLogDir } from './service-log';
 import { createLogger } from './logger';
 
@@ -63,7 +62,7 @@ if (Service) {
     const service = new Service(SERVICE_ID);
     log.info('registered with Luna as ' + SERVICE_ID);
     const lunaCall = anonymousLunaCall();
-    registerLanService(service, DATA_DIR, createVolumeControl(lunaCall));
+    registerLanService(service, DATA_DIR);
     registerReminderService(service);
     registerManifestFetchService(service, APP_ID);
     registerProxyService(service, APP_ID);

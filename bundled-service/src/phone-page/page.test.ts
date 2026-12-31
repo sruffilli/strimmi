@@ -195,20 +195,14 @@ describe('phone page setup', () => {
   });
 
   it('defines every English message in every locale', () => {
-    const messages = loadMessages() as Record<string, Record<string, string | Record<string, string>>>;
+    const messages = loadMessages() as Record<string, Record<string, string>>;
     const englishKeys = Object.keys(messages.en).sort();
+    expect(englishKeys).toHaveLength(35);
     for (const [locale, text] of Object.entries(messages)) {
       expect(Object.keys(text).sort(), locale).toEqual(englishKeys);
-      const rules = new Intl.PluralRules(locale);
-      const forms = text.channelCount as Record<string, string>;
-      // A lone `other` form is deliberate for languages whose nouns don't inflect after numbers.
-      if (Object.keys(forms).length === 1) {
-        expect(forms.other, locale).toContain('{count}');
-        continue;
-      }
-      for (let n = 0; n <= 200; n += 1) {
-        const category = rules.select(n);
-        expect(forms[category], `${locale}:${n}:${category}`).toContain('{count}');
+      for (const [key, value] of Object.entries(text)) {
+        expect(typeof value, `${locale}:${key}`).toBe('string');
+        expect(value.length, `${locale}:${key}`).toBeGreaterThan(0);
       }
     }
   });

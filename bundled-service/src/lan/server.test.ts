@@ -9,8 +9,6 @@ import * as path from 'path';
 import * as net from 'net';
 import * as http from 'http';
 import { isLocalHostName, startServer } from './server';
-import { CompanionBridge } from '../companion/bridge';
-import { uploadPath } from '../shared/upload';
 
 let server: http.Server;
 let baseUrl: string;
@@ -19,26 +17,8 @@ let setupToken: string;
 let pairingCode: string;
 let dataDir: string;
 
-const VALID_M3U = [
-  '#EXTM3U url-tvg="http://epg.example.com/guide.xml"',
-  '#EXTINF:-1 tvg-id="chan1" group-title="News",Channel One',
-  'http://streams.example.com/one.m3u8',
-  '#EXTINF:-1 tvg-id="chan2" group-title="News",Channel Two',
-  'http://streams.example.com/two.m3u8',
-  '#EXTINF:-1 tvg-id="chan3" group-title="Movies",Channel Three',
-  'http://streams.example.com/three.m3u8',
-].join('\n');
-
-async function postUpload(name: string, body: string): Promise<Response> {
-  return fetch(`${baseUrl}/uploads?name=${encodeURIComponent(name)}&token=${setupToken}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-    body,
-  });
-}
-
 beforeAll(async () => {
-  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'upload-svc-test-'));
+  dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lan-svc-test-'));
   const result = await startServer(0, dataDir);
   server = result.server;
   baseUrl = `http://127.0.0.1:${result.port}`;
@@ -92,7 +72,6 @@ describe('GET /', () => {
     expect(res.headers.get('content-type')).toMatch(/text\/html/);
     const body = await res.text();
     expect(body).toMatch(/^<!DOCTYPE html>/);
-    // [M6 declutter] app-tabs removed from phone setup page; assert setup-card directly.
     expect(body).toContain('id="setup-card"');
   });
 
@@ -476,113 +455,6 @@ describe('setup actions', () => {
   });
 });
 
-describe('GET /uploads (empty)', () => {
-  it('returns an empty JSON array when no uploads exist', async () => {
-    const res = await fetch(`${baseUrl}/uploads`);
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual([]);
-  });
-});
-
-describe('POST /uploads', () => {
-  it('rejects an upload without the setup token', async () => {
-    const res = await fetch(`${baseUrl}/uploads?name=list.m3u`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain; charset=utf-8' },
-      body: VALID_M3U,
-    });
-    expect(res.status).toBe(403);
-    expect(fs.readdirSync(dataDir)).toHaveLength(0);
-  });
-
-  it('saves a valid M3U and returns metadata + counted channels', async () => {
-    const res = await postUpload('my-list.m3u', VALID_M3U);
-    expect(res.status).toBe(200);
-    const meta = (await res.json()) as { id: string; name: string; count: number };
-    expect(meta.id).toBe('my-list');
-    expect(meta.name).toBe('my-list');
-    expect(meta.count).toBe(3);
-    expect(fs.existsSync(path.join(dataDir, 'my-list.m3u'))).toBe(true);
-    expect(fs.existsSync(path.join(dataDir, 'my-list.json'))).toBe(true);
-  });
-
-  it('rejects content that is not an M3U with HTTP 400', async () => {
-    const res = await postUpload('garbage.m3u', 'plain text, no EXTM3U or EXTINF here');
-    expect(res.status).toBe(400);
-    const err = (await res.json()) as { error: string };
-    expect(err.error).toMatch(/M3U/i);
-    expect(fs.readdirSync(dataDir)).toHaveLength(0);
-  });
-
-  it('re-uploading with the same name overwrites the previous file', async () => {
-    await postUpload('list.m3u', VALID_M3U);
-    const shorter = '#EXTM3U\n#EXTINF:-1,Only\nhttp://x/y.m3u8';
-    const res = await postUpload('list.m3u', shorter);
-    expect(res.status).toBe(200);
-    const meta = (await res.json()) as { count: number };
-    expect(meta.count).toBe(1);
-    expect(fs.readdirSync(dataDir).filter((f) => f.endsWith('.m3u'))).toEqual(['list.m3u']);
-  });
-
-  it('sanitizes filenames containing spaces and uppercase characters', async () => {
-    const res = await postUpload('My Phone List.m3u', VALID_M3U);
-    expect(res.status).toBe(200);
-    const meta = (await res.json()) as { id: string; name: string };
-    expect(meta.id).toBe('my-phone-list');
-    expect(meta.name).toBe('My Phone List');
-  });
-
-  it('keeps path-traversal attempts confined to DATA_DIR (id is slugified)', async () => {
-    const res = await postUpload('../../etc/evil.m3u', VALID_M3U);
-    expect(res.status).toBe(200);
-    const meta = (await res.json()) as { id: string };
-    expect(meta.id).not.toContain('/');
-    const files = fs.readdirSync(dataDir);
-    expect(files.every((f) => path.resolve(dataDir, f).startsWith(dataDir))).toBe(true);
-    expect(fs.existsSync('/etc/evil.m3u')).toBe(false);
-  });
-});
-
-describe('GET /uploads (populated)', () => {
-  it('lists every saved upload with a serve-back URL', async () => {
-    await postUpload('one.m3u', VALID_M3U);
-    await postUpload('two.m3u', '#EXTM3U\n#EXTINF:-1,A\nhttp://x/a.m3u8');
-    const res = await fetch(`${baseUrl}/uploads`);
-    const items = (await res.json()) as Array<{ id: string; url: string; count: number }>;
-    expect(items.map((i) => i.id).sort()).toEqual(['one', 'two']);
-    for (const it of items) {
-      expect(it.url).toMatch(new RegExp(`^${baseUrl}/uploads/${it.id}\\.m3u$`));
-    }
-  });
-});
-
-describe('GET /uploads/:id.m3u', () => {
-  it('serves the original M3U bytes with the audio/mpegurl content type', async () => {
-    await postUpload('mine.m3u', VALID_M3U);
-    const res = await fetch(`${baseUrl}/uploads/mine.m3u`);
-    expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toMatch(/audio\/mpegurl/);
-    expect(await res.text()).toBe(VALID_M3U);
-  });
-
-  it('returns 404 when the upload does not exist', async () => {
-    const res = await fetch(`${baseUrl}/uploads/missing.m3u`);
-    expect(res.status).toBe(404);
-  });
-
-  it('rejects encoded path traversal outside the upload directory', async () => {
-    const outside = path.join(path.dirname(dataDir), 'outside.m3u');
-    fs.writeFileSync(outside, VALID_M3U);
-    try {
-      const res = await fetch(`${baseUrl}/uploads/..%2Foutside.m3u`);
-      expect(res.status).toBe(400);
-      expect(fs.readFileSync(outside, 'utf-8')).toBe(VALID_M3U);
-    } finally {
-      fs.unlinkSync(outside);
-    }
-  });
-});
-
 // The test machine's own LAN address: a request to it arrives from it, not loopback.
 function lanAddress(): string | null {
   const ifaces = os.networkInterfaces();
@@ -593,17 +465,6 @@ function lanAddress(): string | null {
   }
   return null;
 }
-
-describe.skipIf(!lanAddress())('uploads read from the LAN', () => {
-  it('needs the setup token, since a playlist can carry account credentials', async () => {
-    await postUpload('mine.m3u', VALID_M3U);
-    const lanBase = baseUrl.replace('127.0.0.1', lanAddress()!);
-    for (const route of ['/uploads', '/uploads/mine.m3u']) {
-      expect((await fetch(`${lanBase}${route}`)).status).toBe(403);
-      expect((await fetch(`${lanBase}${route}?token=${setupToken}`)).status).toBe(200);
-    }
-  });
-});
 
 describe('Host check', () => {
   it('accepts the TV by address or local name and refuses a public name pointed at it', () => {
@@ -644,11 +505,7 @@ describe('POST /pair/reset', () => {
         expect(tokenOf((await info()).setupUrl)).toBe(before);
       }
 
-      const first = (await (await fetch(`${base}/companion/state?token=${before}`)).json()) as { version: number };
-      const held = fetch(`${base}/companion/state?token=${before}&since=${first.version}`);
-      await new Promise(resolve => setTimeout(resolve, 20));
       expect((await fetch(`${base}/pair/reset`, { method: 'POST' })).status).toBe(200);
-      expect((await held).status).toBe(403);
       const after = tokenOf((await info()).setupUrl);
       expect(after).not.toBe(before);
       expect((await fetch(`${base}/setup-state?token=${before}`)).status).toBe(403);
@@ -661,95 +518,25 @@ describe('POST /pair/reset', () => {
   });
 });
 
-describe('DELETE /uploads/:id', () => {
-  it('removes both the .m3u and .json files', async () => {
-    await postUpload('gone.m3u', VALID_M3U);
-    expect(fs.existsSync(path.join(dataDir, 'gone.m3u'))).toBe(true);
-    const res = await fetch(`${baseUrl}/uploads/gone`, { method: 'DELETE' });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ deleted: true, id: 'gone' });
-    expect(fs.existsSync(path.join(dataDir, 'gone.m3u'))).toBe(false);
-    expect(fs.existsSync(path.join(dataDir, 'gone.json'))).toBe(false);
-  });
-
-  it('removes an upload addressed by its served .m3u path', async () => {
-    await postUpload('served.m3u', VALID_M3U);
-    const res = await fetch(`${baseUrl}${uploadPath('served')}`, { method: 'DELETE' });
-    expect(await res.json()).toEqual({ deleted: true, id: 'served' });
-    expect(fs.existsSync(path.join(dataDir, 'served.m3u'))).toBe(false);
-  });
-
-  it('rejects a deeper path that only ends in an upload id', async () => {
-    await postUpload('kept.m3u', VALID_M3U);
-    for (const deeper of ['/uploads/junk/kept.m3u', '/uploads/junk/uploads/kept.m3u']) {
-      const res = await fetch(`${baseUrl}${deeper}`, { method: 'DELETE' });
-      expect(res.status, deeper).toBe(400);
-    }
-    expect(fs.existsSync(path.join(dataDir, 'kept.m3u'))).toBe(true);
-  });
-
-  it('returns 404 for an id that has no upload', async () => {
-    const res = await fetch(`${baseUrl}/uploads/does-not-exist`, { method: 'DELETE' });
-    expect(res.status).toBe(404);
-    expect(await res.json()).toEqual({ deleted: false, id: 'does-not-exist' });
-  });
-
-  it('rejects encoded path traversal without deleting external files', async () => {
-    const outside = path.join(path.dirname(dataDir), 'outside.m3u');
-    fs.writeFileSync(outside, VALID_M3U);
-    try {
-      const res = await fetch(`${baseUrl}/uploads/..%2Foutside`, { method: 'DELETE' });
-      expect(res.status).toBe(400);
-      expect(fs.existsSync(outside)).toBe(true);
-    } finally {
-      fs.unlinkSync(outside);
-    }
-  });
-});
-
 describe('unknown routes', () => {
   it('returns 404 with a hint for any unknown path', async () => {
     const res = await fetch(`${baseUrl}/no-such-path`);
     expect(res.status).toBe(404);
     expect(await res.text()).toContain('Not found');
   });
+
+  it('does not serve the retired upload or companion routes', async () => {
+    expect((await fetch(`${baseUrl}/uploads`)).status).toBe(404);
+    expect((await fetch(`${baseUrl}/companion/state?token=${setupToken}`)).status).toBe(404);
+  });
 });
 
 describe('startServer onChange callback (Luna push fan-out source)', () => {
   // The webOS entry (index.ts) passes a callback into startServer that
-  // broadcasts to all Luna `serviceEvents` subscribers. Verify the server
-  // fires it exactly when the upload set actually mutates.
-  async function tokenFor(port: number): Promise<string> {
-    const info = (await (await fetch(`http://127.0.0.1:${port}/info`)).json()) as {
-      setupUrl: string;
-    };
-    return new URL(info.setupUrl).searchParams.get('token')!;
-  }
-
-  it('fires onChange after a successful POST /uploads', async () => {
-    const onChange = vi.fn();
-    const localDir = fs.mkdtempSync(path.join(os.tmpdir(), 'upload-svc-cb-'));
-    const { server: s } = await startServer(0, localDir, onChange);
-    const port = (s.address() as { port: number }).port;
-    try {
-      const token = await tokenFor(port);
-      const res = await fetch(
-        `http://127.0.0.1:${port}/uploads?name=on-change.m3u&token=${token}`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain; charset=utf-8' }, body: VALID_M3U,
-        });
-
-      expect(res.status).toBe(200);
-      expect(onChange).toHaveBeenCalledTimes(1);
-      expect(onChange).toHaveBeenCalledWith('uploads-changed');
-    } finally {
-      await new Promise<void>((resolve) => s.close(() => resolve()));
-      fs.rmSync(localDir, { recursive: true, force: true });
-    }
-  });
-
+  // broadcasts to all Luna `serviceEvents` subscribers.
   it('fires a setup change after an authenticated source submission', async () => {
     const onChange = vi.fn();
-    const localDir = fs.mkdtempSync(path.join(os.tmpdir(), 'upload-svc-cb-'));
+    const localDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lan-svc-cb-'));
     const { server: s } = await startServer(0, localDir, onChange);
     const port = (s.address() as { port: number }).port;
     const localBase = `http://127.0.0.1:${port}`;
@@ -772,251 +559,54 @@ describe('startServer onChange callback (Luna push fan-out source)', () => {
     }
   });
 
-  it('does NOT fire onChange when POST /uploads is rejected as invalid M3U', async () => {
-    const onChange = vi.fn();
-    const localDir = fs.mkdtempSync(path.join(os.tmpdir(), 'upload-svc-cb-'));
-    const { server: s } = await startServer(0, localDir, onChange);
-    const port = (s.address() as { port: number }).port;
+  it('works without an onChange callback and survives a throwing callback', async () => {
+    const localDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lan-svc-cb-'));
+    const { server: s1 } = await startServer(0, localDir);
+    const p1 = (s1.address() as { port: number }).port;
     try {
-      const token = await tokenFor(port);
-      const res = await fetch(`http://127.0.0.1:${port}/uploads?name=bad.m3u&token=${token}`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: 'no m3u header here',
+      const info = (await (await fetch(`http://127.0.0.1:${p1}/info`)).json()) as { setupUrl: string };
+      const token = new URL(info.setupUrl).search;
+      const res = await fetch(`http://127.0.0.1:${p1}/setup-actions${token}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'playlist', name: 'A', url: 'http://host/a.m3u' }),
       });
-      expect(res.status).toBe(400);
-      expect(onChange).not.toHaveBeenCalled();
+      expect(res.status).toBe(201);
     } finally {
-      await new Promise<void>((resolve) => s.close(() => resolve()));
-      fs.rmSync(localDir, { recursive: true, force: true });
+      await new Promise<void>((resolve) => s1.close(() => resolve()));
     }
-  });
 
-  it('fires onChange after a successful DELETE /uploads/:id (file existed)', async () => {
-    const onChange = vi.fn();
-    const localDir = fs.mkdtempSync(path.join(os.tmpdir(), 'upload-svc-cb-'));
-    const { server: s } = await startServer(0, localDir, onChange);
-    const port = (s.address() as { port: number }).port;
-    try {
-      // First a POST to create something to delete (fires onChange once).
-      const token = await tokenFor(port);
-      await fetch(`http://127.0.0.1:${port}/uploads?name=to-delete.m3u&token=${token}`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: VALID_M3U,
-      });
-      expect(onChange).toHaveBeenCalledTimes(1);
-
-      const del = await fetch(`http://127.0.0.1:${port}/uploads/to-delete`, { method: 'DELETE' });
-      expect(del.status).toBe(200);
-      expect(onChange).toHaveBeenCalledTimes(2);
-      expect(onChange).toHaveBeenLastCalledWith('uploads-changed');
-    } finally {
-      await new Promise<void>((resolve) => s.close(() => resolve()));
-      fs.rmSync(localDir, { recursive: true, force: true });
-    }
-  });
-
-  it('does NOT fire onChange when DELETE targets a missing id (404, nothing changed)', async () => {
-    const onChange = vi.fn();
-    const localDir = fs.mkdtempSync(path.join(os.tmpdir(), 'upload-svc-cb-'));
-    const { server: s } = await startServer(0, localDir, onChange);
-    const port = (s.address() as { port: number }).port;
-    try {
-      const del = await fetch(`http://127.0.0.1:${port}/uploads/does-not-exist`, { method: 'DELETE' });
-      expect(del.status).toBe(404);
-      expect(onChange).not.toHaveBeenCalled();
-    } finally {
-      await new Promise<void>((resolve) => s.close(() => resolve()));
-      fs.rmSync(localDir, { recursive: true, force: true });
-    }
-  });
-
-  it('startServer works without an onChange callback (callback is optional)', async () => {
-    const localDir = fs.mkdtempSync(path.join(os.tmpdir(), 'upload-svc-cb-'));
-    const { server: s } = await startServer(0, localDir);
-    const port = (s.address() as { port: number }).port;
-    try {
-      const token = await tokenFor(port);
-      const res = await fetch(`http://127.0.0.1:${port}/uploads?name=no-cb.m3u&token=${token}`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: VALID_M3U,
-      });
-      expect(res.status).toBe(200);
-    } finally {
-      await new Promise<void>((resolve) => s.close(() => resolve()));
-      fs.rmSync(localDir, { recursive: true, force: true });
-    }
-  });
-
-  it('a throwing onChange does not break the response (POST still returns 200)', async () => {
     const onChange = vi.fn(() => { throw new Error('boom'); });
-    const localDir = fs.mkdtempSync(path.join(os.tmpdir(), 'upload-svc-cb-'));
-    const { server: s } = await startServer(0, localDir, onChange);
-    const port = (s.address() as { port: number }).port;
+    const { server: s2 } = await startServer(0, localDir, onChange);
+    const p2 = (s2.address() as { port: number }).port;
     try {
-      const token = await tokenFor(port);
-      const res = await fetch(`http://127.0.0.1:${port}/uploads?name=throws.m3u&token=${token}`, {
-        method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: VALID_M3U,
+      const info = (await (await fetch(`http://127.0.0.1:${p2}/info`)).json()) as { setupUrl: string };
+      const token = new URL(info.setupUrl).search;
+      const res = await fetch(`http://127.0.0.1:${p2}/setup-actions${token}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ type: 'playlist', name: 'B', url: 'http://host/b.m3u' }),
       });
-      expect(res.status).toBe(200);
+      expect(res.status).toBe(201);
       expect(onChange).toHaveBeenCalledTimes(1);
     } finally {
-      await new Promise<void>((resolve) => s.close(() => resolve()));
+      await new Promise<void>((resolve) => s2.close(() => resolve()));
       fs.rmSync(localDir, { recursive: true, force: true });
     }
-  });
-});
-
-describe('phone remote (companion) routes', () => {
-  let localServer: http.Server;
-  let base: string;
-  let token: string;
-  let localDir: string;
-  const onChange = vi.fn();
-  const volumeStatus = { available: true, volume: 9, muted: false };
-  const volume = {
-    status: vi.fn((done: (s: typeof volumeStatus) => void) => done(volumeStatus)),
-    apply: vi.fn((_action: string, done: (s: typeof volumeStatus) => void) => done(volumeStatus)),
-  };
-
-  const bridge = new CompanionBridge();
-
-  beforeAll(async () => {
-    localDir = fs.mkdtempSync(path.join(os.tmpdir(), 'companion-svc-'));
-    const started = await startServer(0, localDir, onChange, undefined, undefined, bridge, volume);
-    localServer = started.server;
-    base = `http://127.0.0.1:${started.port}`;
-    const info = (await (await fetch(`${base}/info`)).json()) as { setupUrl: string };
-    token = new URL(info.setupUrl).searchParams.get('token')!;
-  });
-
-  afterAll(async () => {
-    await new Promise<void>((resolve) => localServer.close(() => resolve()));
-    fs.rmSync(localDir, { recursive: true, force: true });
-  });
-
-  beforeEach(() => {
-    onChange.mockClear();
-    volume.status.mockClear();
-    volume.apply.mockClear();
-  });
-
-  function command(body: unknown, withToken = token, signal?: AbortSignal): Promise<Response> {
-    return fetch(`${base}/companion/command?token=${withToken}`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
-      signal,
-    });
-  }
-
-  it('relays a phone command to the TV and returns the TV reply', async () => {
-    const pending = command({ type: 'search', query: 'alpha' });
-    await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith('companion-request'));
-    const requests = (await (await fetch(`${base}/companion/requests`)).json()) as Array<{
-      id: number;
-      command: unknown;
-    }>;
-    expect(requests).toHaveLength(1);
-    expect(requests[0].command).toEqual({ type: 'search', query: 'alpha' });
-    const replied = await fetch(`${base}/companion/requests/${requests[0].id}`, {
-      method: 'POST',
-      body: JSON.stringify({ ok: true, results: { channels: [] } }),
-    });
-    expect(await replied.json()).toEqual({ delivered: true, id: requests[0].id });
-    const res = await pending;
-    expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, results: { channels: [] } });
-  });
-
-  it('drops a command the phone gave up on, so the TV never runs it', async () => {
-    const controller = new AbortController();
-    const pending = command({ type: 'key', action: 'up' }, token, controller.signal).catch(() => null);
-    await vi.waitFor(() => expect(bridge.pendingCount()).toBe(1));
-    controller.abort();
-    await pending;
-    await vi.waitFor(() => expect(bridge.pendingCount()).toBe(0));
-    expect(await (await fetch(`${base}/companion/requests`)).json()).toEqual([]);
-  });
-
-  it('rejects a command without the setup token or with an unknown type', async () => {
-    expect((await command({ type: 'key', action: 'up' }, 'wrong')).status).toBe(403);
-    expect((await command({ type: 'eval' })).status).toBe(400);
-    expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it('long-polls the TV state until it changes', async () => {
-    const first = (await (await fetch(`${base}/companion/state?token=${token}`)).json()) as {
-      version: number;
-    };
-    const held = fetch(`${base}/companion/state?token=${token}&since=${first.version}`);
-    const published = await fetch(`${base}/companion/state`, {
-      method: 'PUT',
-      body: JSON.stringify({ section: 'live' }),
-    });
-    expect(published.status).toBe(200);
-    expect(await (await held).json()).toEqual({ version: first.version + 1, state: { section: 'live' } });
-    expect((await fetch(`${base}/companion/state?token=wrong`)).status).toBe(403);
-  });
-
-  it('changes the volume in the service without waking the TV app', async () => {
-    const res = await command({ type: 'volume', action: 'up' });
-    expect(await res.json()).toEqual({ ok: true, volume: volumeStatus });
-    expect(volume.apply).toHaveBeenCalledWith('up', expect.any(Function));
-    expect(onChange).not.toHaveBeenCalled();
-  });
-
-  it('hands a volume press to the TV app when the service cannot reach the audio service', async () => {
-    volume.apply.mockImplementationOnce((_action, done) => done({ available: false, volume: null, muted: null } as never));
-    const pending = command({ type: 'volume', action: 'mute' });
-    await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith('companion-request'));
-    const [request] = (await (await fetch(`${base}/companion/requests`)).json()) as Array<{ id: number; command: unknown }>;
-    expect(request.command).toEqual({ type: 'volume', action: 'mute' });
-    await fetch(`${base}/companion/requests/${request.id}`, {
-      method: 'POST',
-      body: JSON.stringify({ ok: true, volume: { available: true, volume: 3, muted: true } }),
-    });
-    expect(await (await pending).json()).toEqual({ ok: true, volume: { available: true, volume: 3, muted: true } });
-  });
-
-  it('does not hand the TV a volume press the phone gave up on while the service tried it', async () => {
-    let finish: (s: typeof volumeStatus) => void = () => undefined;
-    volume.apply.mockImplementationOnce((_action, done) => { finish = done; });
-    const controller = new AbortController();
-    const pending = command({ type: 'volume', action: 'up' }, token, controller.signal).catch(() => null);
-    await vi.waitFor(() => expect(volume.apply).toHaveBeenCalled());
-    controller.abort();
-    await pending;
-    await new Promise(resolve => setTimeout(resolve, 50));
-    finish({ available: false, volume: null, muted: null } as never);
-    await new Promise(resolve => setTimeout(resolve, 50));
-    expect(onChange).not.toHaveBeenCalledWith('companion-request');
-    expect(bridge.pendingCount()).toBe(0);
-  });
-
-  it('tells the TV whether a phone still waits on a command it took', async () => {
-    const pending = command({ type: 'search', query: 'news' });
-    await vi.waitFor(() => expect(onChange).toHaveBeenCalledWith('companion-request'));
-    const [request] = (await (await fetch(`${base}/companion/requests`)).json()) as Array<{ id: number }>;
-    expect((await fetch(`${base}/companion/requests/${request.id}`)).status).toBe(200);
-    await fetch(`${base}/companion/requests/${request.id}`, { method: 'POST', body: JSON.stringify({ ok: true }) });
-    await pending;
-    expect((await fetch(`${base}/companion/requests/${request.id}`)).status).toBe(404);
-  });
-
-  it('rejects an unknown volume action', async () => {
-    expect((await command({ type: 'volume', action: 'max' })).status).toBe(400);
   });
 });
 
 describe('closing the server', () => {
-  it('ends a phone connection that is still waiting, so nothing reaches it after stop', async () => {
+  it('ends a kept-alive connection, so nothing reaches it after stop', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lan-close-'));
     const { server: closing, port } = await startServer(0, dir);
-    const info = await (await fetch(`http://127.0.0.1:${String(port)}/info`)).json() as { setupUrl: string };
-    const token = /token=([a-f0-9]+)/.exec(info.setupUrl)![1];
-    // A long-poll for the TV's state holds its request open, as an open
-    // phone page does; Node's own close() leaves such a socket alone.
     const socket = net.connect(port, '127.0.0.1');
     await new Promise<void>(resolve => socket.once('connect', () => resolve()));
-    socket.write(`GET /companion/state?token=${token}&since=0 HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n`);
-    await new Promise(resolve => setTimeout(resolve, 50));
+    // Drain the response so Node delivers the server's FIN once close() destroys the socket.
+    const gotResponse = new Promise<void>(resolve => socket.once('data', () => resolve()));
+    socket.resume();
+    socket.write('GET /info HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: keep-alive\r\n\r\n');
+    await gotResponse;
     const ended = new Promise<boolean>((resolve) => {
       socket.once('close', () => resolve(true));
       setTimeout(() => resolve(false), 500);

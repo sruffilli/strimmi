@@ -10,7 +10,6 @@ import {
   padStart,
   parseUrl,
   secureRandomInt,
-  stringEndsWith,
 } from './compat';
 
 const tempDirs: string[] = [];
@@ -49,16 +48,13 @@ describe('service runtime compatibility', () => {
   it('falls back when modern String and Number methods are missing', () => {
     const padded = withoutMethod(String.prototype, 'padStart',
       () => padStart('7', 4, '0'));
-    const endsWith = withoutMethod(String.prototype, 'endsWith',
-      () => stringEndsWith('playlist.m3u', '.m3u'));
     const safe = withoutMethod(Number, 'isSafeInteger',
       () => isSafeInteger(42));
     const unsafe = withoutMethod(Number, 'isSafeInteger',
       () => isSafeInteger(9007199254740992));
 
-    expect({ padded, endsWith, safe, unsafe }).toEqual({
+    expect({ padded, safe, unsafe }).toEqual({
       padded: '0007',
-      endsWith: true,
       safe: true,
       unsafe: false,
     });
@@ -79,12 +75,12 @@ describe('service runtime compatibility', () => {
 
   it('parses absolute and request URLs through the runtime URL implementation', () => {
     const absolute = parseUrl('https://host/a?token=abc');
-    const request = parseUrl('/uploads?name=Alpha%20Bravo', 'http://host:1234');
+    const request = parseUrl('/setup-actions?name=Alpha%20Bravo', 'http://host:1234');
 
     expect([absolute.protocol, absolute.hostname, absolute.query('token')])
       .toEqual(['https:', 'host', 'abc']);
     expect([request.pathname, request.query('name')])
-      .toEqual(['/uploads', 'Alpha Bravo']);
+      .toEqual(['/setup-actions', 'Alpha Bravo']);
   });
 
   it('creates nested directories and generates bounded secure integers', () => {

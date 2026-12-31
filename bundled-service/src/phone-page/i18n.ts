@@ -21,7 +21,6 @@ const MESSAGES = {
 
 export type Locale = SupportedLocale;
 export type MessageKey = { [K in keyof Text]: Text[K] extends string ? K : never }[keyof Text];
-export type PluralKey = { [K in keyof Text]: Text[K] extends string ? never : K }[keyof Text];
 
 const LOCALE_COOKIE = 'iptv_setup_locale';
 
@@ -91,10 +90,4 @@ export function tr(key: MessageKey, params?: Record<string, string | number>): s
   if (!params) return message;
   return message.replace(/\{([A-Za-z0-9_]+)\}/g, (token, name: string) =>
     params[name] === undefined ? token : String(params[name]));
-}
-
-export function trPlural(key: PluralKey, count: number): string {
-  const forms = text()[key] as Record<string, string>;
-  const category = new Intl.PluralRules(current).select(count);
-  return (forms[category] || forms.other).replace('{count}', String(count));
 }

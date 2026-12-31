@@ -9,7 +9,6 @@ import {
 } from '../utils/xtream-url';
 import { serviceBase } from './service-http';
 import { StorageService } from './storage-service';
-import { uploadIdFromUrl } from './upload-client';
 import { ParentalControlService } from './parental-control';
 import type { OnlineSubtitleConfig } from './subtitle-search/types';
 import { capabilitySignature, completeServerUrl, keepContextFor, originOf } from './llm/config';
@@ -100,13 +99,7 @@ class SetupClientImpl {
           username: item.xtream!.username,
           ...(isSourceEnabled(item) ? {} : { enabled: false }),
         })),
-      uploadedPlaylists: playlists
-        .filter(item => item.source === 'upload')
-        .map(item => ({
-          id: item.id,
-          uploadId: uploadIdFromUrl(item.url),
-          ...(isSourceEnabled(item) ? {} : { enabled: false }),
-        })),
+      uploadedPlaylists: [],
       manualEpgSources: StorageService.getManualEpgSources(),
       onlineSubtitles: {
           preferredLanguage: onlineSubtitles.preferredLanguage,

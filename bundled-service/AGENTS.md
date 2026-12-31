@@ -3,13 +3,12 @@
 Scoped to `bundled-service/`; the root `AGENTS.md` still applies.
 
 A sandbox-separate Node (CommonJS) webOS service,
-`com.1010010.iptv.service`. It hosts LAN phone setup and M3U uploads and,
+`com.1010010.iptv.service`. It hosts LAN phone setup and,
 in Developer Mode, interactive program-reminder alerts. It also reads
 manifests with channel headers for the app's Luna playback, and
 proxies header streams on loopback for the app's Local proxy mode, and
-sets the TV's per-app aspect ratio. It also relays the phone remote's
-commands to the app and sets the TV volume. `src/index.ts` wires `lan/`,
-`setup/`, `companion/`, `reminder/`, `fetch/`, `proxy/`, and `aspect/`.
+sets the TV's per-app aspect ratio. `src/index.ts` wires `lan/`,
+`setup/`, `reminder/`, `fetch/`, `proxy/`, and `aspect/`.
 
 **Read `docs/lan-service.md` before changing it.**
 
@@ -37,8 +36,7 @@ that `tv.sh logs --service` and `tv.sh diag` read.
   `appMethod` in `src/luna-reply.ts`, which owns the caller check, the
   `outcome=denied` log, the one-shot responder, and `lunaFailure`.
 - **HTTP:** the phone page (`src/phone-page/`, built into one file by
-  `scripts/build-phone-page.mjs`), uploads, and the phone remote's
-  `/companion/*` relay; a separate loopback-only
+  `scripts/build-phone-page.mjs`); a separate loopback-only
   proxy server for Local proxy sessions, plus its `POST /open`,
   `/touch`, and `/close` control routes when run standalone off the TV
   (`docs/lan-service.md`).
@@ -54,9 +52,7 @@ Node.js 0.12.2 and in the app on Chromium 53. Never redeclare a wire
 type, route, or method name on either side.
 
 Keep both sides aligned with `src/services/setup-client.ts`,
-`src/services/upload-client.ts`, `src/services/manifest-service.ts`,
-`src/services/proxy-service.ts`, and
-`src/services/companion/companion-client.ts` in
+`src/services/manifest-service.ts`, and `src/services/proxy-service.ts` in
 the app, and update their colocated tests
 with any messaging change.
 

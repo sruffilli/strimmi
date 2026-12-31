@@ -1,7 +1,7 @@
 /**
- * Shared LAN HTTP server for phone setup and M3U uploads. The Luna registration
- * entry point lives in index.ts; lan/service.ts passes the resolved data
- * directory and fans change events out over Luna.
+ * Shared LAN HTTP server for phone setup. The Luna registration entry point
+ * lives in index.ts; lan/service.ts passes the resolved data directory and
+ * fans change events out over Luna.
  */
 
 import * as http from 'http';
@@ -16,17 +16,7 @@ import {
 } from '../setup/actions';
 import { parseSetupState, SetupStateStore } from '../setup/state';
 import type { ServiceInfo } from '../shared/setup';
-import { isValidUploadId, UploadStore } from '../upload/store';
 import { ROUTES } from '../shared/routes';
-import { uploadIdFromUrl, uploadPath, type UploadListItem } from '../shared/upload';
-import {
-  CompanionBridge,
-  MAX_STATE_BYTES,
-  parseCompanionCommand,
-  type RelayedCommand,
-} from '../companion/bridge';
-import { createVolumeControl, type VolumeControl } from '../companion/audio';
-import { isVolumeAction } from '../shared/volume';
 import { createLogger } from '../logger';
 import {
   newSetupCredentials,
@@ -37,13 +27,8 @@ import {
 } from './credentials';
 
 const log = createLogger('lan');
-const uploadLog = createLogger('upload');
-const companionLog = createLogger('companion');
 
-export type ServiceChangeEvent = 'uploads-changed' | 'setup-changed' | 'companion-request';
-
-const COMPANION_COMMAND_BYTES = 4 * 1024;
-const COMPANION_REPLY_BYTES = 256 * 1024;
+export type ServiceChangeEvent = 'setup-changed';
 
 const PAIRING_MAX_FAILURES = 5;
 const PAIRING_LOCK_MS = 60 * 1000;
@@ -93,14 +78,14 @@ function isLoopback(req: http.IncomingMessage): boolean {
     address === '::ffff:127.0.0.1';
 }
 
-function readBody(req: http.IncomingMessage, limitBytes = 16 * 1024 * 1024): Promise<string> {
+function readBody(req: http.IncomingMessage, limitBytes = 64 * 1024): Promise<string> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let size = 0;
     req.on('data', (c: Buffer) => {
       size += c.length;
       if (size > limitBytes) {
-        reject(new Error('Upload too large'));
+        reject(new Error('Request body too large'));
         req.destroy();
         return;
       }
@@ -125,13 +110,12 @@ function phonePageHtml(): string {
  * free ephemeral port (typical production use — the bound port is returned
  * via the resolved promise and reported to the in-app client through Luna).
  *
- * `dataDir` is where uploaded .m3u files and their .json metadata live; pass
- * the result of resolveDataDir() (or any writable directory for tests).
+ * `dataDir` stores `.setup-token` and `.lan-port`; pass the result of
+ * resolveDataDir() (or any writable directory for tests).
  *
- * `onChange` is invoked synchronously after a successful upload mutation
- * (POST /uploads or DELETE /uploads/:id) or setup-action submission
- * (POST /setup-actions). Use it to fan out a push notification to subscribers
- * through the `serviceEvents` channel.
+ * `onChange` is invoked synchronously after a successful setup-action
+ * submission (POST /setup-actions). Use it to fan out a push notification to
+ * subscribers through the `serviceEvents` channel.
  */
 export function startServer(
   port: number,
@@ -139,8 +123,6 @@ export function startServer(
   onChange?: (event: ServiceChangeEvent) => void,
   setupActions = new SetupActionStore(),
   setupState = new SetupStateStore(),
-  companion = new CompanionBridge(),
-  volume: VolumeControl = createVolumeControl(null),
   credentials: SetupCredentials = newSetupCredentials(),
 ): Promise<{ server: http.Server; port: number }> {
   let boundPort = port;
@@ -151,145 +133,6 @@ export function startServer(
   const expired = (entry: { blockedUntil: number; last: number }, now: number): boolean =>
     entry.blockedUntil > 0 ? entry.blockedUntil <= now || entry.blockedUntil - now > PAIRING_LOCK_MS
       : now - entry.last > PAIRING_LOCK_MS || now < entry.last;
-  const uploads = new UploadStore(dataDir);
-
-  // Queues a command for the TV app and answers the phone with the app's reply.
-  function relayToTv(res: http.ServerResponse, command: RelayedCommand): void {
-    let open = true;
-    const id = companion.submit(command, (status, body) => {
-      if (!open) return;
-      open = false;
-      sendJson(res, status, body);
-    });
-    if (id === null) {
-      sendJson(res, 429, { ok: false, error: 'busy' });
-      return;
-    }
-    // The response's close: since Node 16 the request's fires once its body is read.
-    res.on('close', () => {
-      if (!open) return;
-      open = false;
-      companion.cancel(id);
-    });
-    try { onChange?.('companion-request'); } catch (cbErr) {
-      log.error('onChange callback threw:', cbErr);
-    }
-  }
-
-  function handleVolume(res: http.ServerResponse, command: RelayedCommand): void {
-    const action = command.action;
-    if (action !== 'status' && !isVolumeAction(action)) {
-      sendJson(res, 400, { ok: false, error: 'Invalid volume action' });
-      return;
-    }
-    // The phone may leave while the service tries; its press then goes nowhere.
-    let gone = false;
-    res.on('close', () => { gone = true; });
-    const answer = (status: { available: boolean }): void => {
-      if (gone) return;
-      if (status.available) {
-        sendJson(res, 200, { ok: true, volume: status });
-        return;
-      }
-      // The service's handle was refused; the app may still reach the audio service.
-      companionLog.info('volume relayed to app action=' + String(action));
-      relayToTv(res, command);
-    };
-    if (action === 'status') volume.status(answer);
-    else if (isVolumeAction(action)) volume.apply(action, answer);
-  }
-
-  async function handleCompanion(
-    req: http.IncomingMessage,
-    res: http.ServerResponse,
-    pathname: string,
-    query: (name: string) => string | null,
-  ): Promise<void> {
-    // The TV's side: loopback only, like the setup state and action queue.
-    if (pathname === ROUTES.companionState && req.method === 'PUT') {
-      if (!isLoopback(req)) {
-        sendJson(res, 403, { error: 'Local access only' });
-        return;
-      }
-      try {
-        const version = companion.setState(JSON.parse(await readBody(req, MAX_STATE_BYTES)));
-        sendJson(res, 200, { version: version });
-      } catch (e) {
-        sendJson(res, 400, { error: e instanceof Error ? e.message : String(e) });
-      }
-      return;
-    }
-    if (pathname === ROUTES.companionRequests && req.method === 'GET') {
-      if (!isLoopback(req)) {
-        sendJson(res, 403, { error: 'Local access only' });
-        return;
-      }
-      sendJson(res, 200, companion.take());
-      return;
-    }
-    if (pathname.indexOf(ROUTES.companionRequests + '/') === 0 && req.method === 'GET') {
-      if (!isLoopback(req)) {
-        sendJson(res, 403, { error: 'Local access only' });
-        return;
-      }
-      const id = Number(pathname.slice((ROUTES.companionRequests + '/').length));
-      sendJson(res, isSafeInteger(id) && companion.isWaiting(id) ? 200 : 404, { id: id });
-      return;
-    }
-    if (pathname.indexOf(ROUTES.companionRequests + '/') === 0 && req.method === 'POST') {
-      if (!isLoopback(req)) {
-        sendJson(res, 403, { error: 'Local access only' });
-        return;
-      }
-      const id = Number(pathname.slice((ROUTES.companionRequests + '/').length));
-      let body: unknown;
-      try {
-        body = JSON.parse(await readBody(req, COMPANION_REPLY_BYTES));
-      } catch {
-        sendJson(res, 400, { error: 'Invalid reply' });
-        return;
-      }
-      const delivered = isSafeInteger(id) && companion.reply(id, body);
-      sendJson(res, delivered ? 200 : 404, { delivered: delivered, id: id });
-      return;
-    }
-
-    // The phone's side: the setup token.
-    if (query('token') !== credentials.token) {
-      sendJson(res, 403, { error: 'Invalid setup token' });
-      return;
-    }
-    if (pathname === ROUTES.companionState && req.method === 'GET') {
-      // No `since` is a first read, answered at once.
-      const raw = query('since');
-      const since = raw ? Number(raw) : -1;
-      let open = true;
-      const drop = companion.waitState(isSafeInteger(since) ? since : -1, (status, body) => {
-        if (!open) return;
-        open = false;
-        sendJson(res, status, body);
-      });
-      res.on('close', () => {
-        if (!open) return;
-        open = false;
-        drop();
-      });
-      return;
-    }
-    if (pathname === ROUTES.companionCommand && req.method === 'POST') {
-      let command: RelayedCommand;
-      try {
-        command = parseCompanionCommand(JSON.parse(await readBody(req, COMPANION_COMMAND_BYTES)));
-      } catch (e) {
-        sendJson(res, 400, { ok: false, error: e instanceof Error ? e.message : String(e) });
-        return;
-      }
-      if (command.type === 'volume') handleVolume(res, command);
-      else relayToTv(res, command);
-      return;
-    }
-    send(res, 404, 'text/plain; charset=utf-8', 'Not found');
-  }
 
   async function handleRequest(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
     const urlObj = parseUrl(req.url || '/', 'http://' + (req.headers.host || 'localhost'));
@@ -375,7 +218,6 @@ export function startServer(
           return;
         }
         const saved = resetSetupCredentials(credentials, dataDir);
-        companion.unpair();
         sendJson(res, saved ? 200 : 500, { reset: saved });
       } else if (pathname === ROUTES.setupState && req.method === 'PUT') {
         if (!isLoopback(req)) {
@@ -431,63 +273,9 @@ export function startServer(
         const id = Number(pathname.slice((ROUTES.setupActions + '/').length));
         const deleted = isSafeInteger(id) && setupActions.remove(id);
         sendJson(res, deleted ? 200 : 404, { deleted, id });
-      } else if (pathname.indexOf('/companion/') === 0) {
-        await handleCompanion(req, res, pathname, query);
-      } else if (pathname === ROUTES.uploads && req.method === 'POST') {
-        if (query('token') !== credentials.token) {
-          sendJson(res, 403, { error: 'Invalid setup token' });
-          return;
-        }
-        try {
-          const content = await readBody(req);
-          const meta = uploads.save(query('name') || 'playlist.m3u', content);
-          uploadLog.info('saved ' + meta.count + ' channels as ' + meta.id + '.m3u');
-          try { onChange?.('uploads-changed'); } catch (cbErr) { log.error('onChange callback threw:', cbErr); }
-          sendJson(res, 200, meta);
-        } catch (e) {
-          sendJson(res, 400, { error: e instanceof Error ? e.message : String(e) });
-        }
-      } else if (pathname === ROUTES.uploads) {
-        if (!isLoopback(req) && query('token') !== credentials.token) {
-          sendJson(res, 403, { error: 'Invalid setup token' });
-          return;
-        }
-        const base = 'http://' + host;
-        const items: UploadListItem[] = uploads.list().map((m) => ({
-          ...m,
-          url: base + uploadPath(m.id),
-        }));
-        sendJson(res, 200, items);
-      } else if (pathname.indexOf(ROUTES.uploads + '/') === 0) {
-        let id: string;
-        try {
-          id = uploadIdFromUrl(pathname);
-        } catch {
-          sendJson(res, 400, { error: 'Invalid upload id' });
-          return;
-        }
-        if (!isValidUploadId(id)) {
-          sendJson(res, 400, { error: 'Invalid upload id' });
-          return;
-        }
-        if (!isLoopback(req) && query('token') !== credentials.token) {
-          sendJson(res, 403, { error: 'Invalid setup token' });
-          return;
-        }
-        if (req.method === 'DELETE') {
-          const ok = uploads.delete(id);
-          if (ok) { try { onChange?.('uploads-changed'); } catch (cbErr) { log.error('onChange callback threw:', cbErr); } }
-          sendJson(res, ok ? 200 : 404, { deleted: ok, id });
-        } else {
-          try {
-            send(res, 200, 'audio/mpegurl; charset=utf-8', uploads.read(id));
-          } catch {
-            send(res, 404, 'text/plain; charset=utf-8', 'Upload not found: ' + id);
-          }
-        }
       } else {
         send(res, 404, 'text/plain; charset=utf-8',
-          'Not found. Use /, /setup-actions, /uploads, or /info');
+          'Not found. Use /, /setup-actions, or /info');
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -502,8 +290,8 @@ export function startServer(
         try { res.writeHead(500); res.end('Internal Server Error'); } catch { /* ignore */ }
       });
     });
-    // A closed server also ends its open connections: a phone's held
-    // long-poll or kept-alive socket must not reach it after stop.
+    // A closed server also ends its open connections: a kept-alive socket
+    // must not reach it after stop.
     const sockets: net.Socket[] = [];
     server.on('connection', (socket: net.Socket) => {
       sockets.push(socket);

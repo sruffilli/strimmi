@@ -6,7 +6,6 @@
 <meta name="description" content="Set up IPTV with M3U playlist URL(s) and XMLTV EPG URL(s)">
 <title>Set up IPTV</title>
 <link rel="stylesheet" href="setup.css">
-<!-- [M6 declutter] remote.css unlinked (left dormant for upstream cherry-picks). -->
 </head>
 <body>
   <div class="language-picker">
@@ -21,8 +20,6 @@
     </button>
     <div class="language-menu" id="language-menu" role="menu" hidden></div>
   </div>
-
-  <!-- [M6 declutter] app-tabs, remote-card, and search-card removed from phone setup UI; page goes straight to Setup after pairing. remote.ts/remote.css remain dormant on disk. -->
 
   <div class="phone-toast" id="phone-toast" role="status" aria-live="polite" hidden></div>
 
@@ -75,8 +72,6 @@
         </form>
       </details>
 
-      <!-- [M6 declutter] Xtream account form removed from phone setup UI (backend setup action kept dormant). -->
-
       <details class="config-group" open>
         <summary><span class="config-type">EPG</span><span data-message="programGuideSources">Manual XMLTV sources</span></summary>
         <form class="config-fields epg-editor" data-action="manual-epg-sources"
@@ -89,10 +84,7 @@
           <p class="config-status" aria-live="polite"></p>
         </form>
       </details>
-
-      <!-- [M6 declutter] Online subtitles and AI Features forms removed from phone setup UI (backend setup actions kept dormant). -->
     </div>
-    <!-- [M6 declutter] M3U file upload dropzone and uploaded playlists list removed from phone setup UI (backend /uploads route kept dormant). -->
   </div>
 
 <script src="main.ts"></script>

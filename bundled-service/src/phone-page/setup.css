@@ -132,8 +132,6 @@ body {
 .pair-native-input:disabled ~ .pair-slot { opacity: 0.65; }
 .pair-status { min-height: 18px; margin: 10px 0 0; color: #c43b4d; font-size: 13px; }
 
-/* [M6 declutter] M3U file upload dropzone styles removed (remote.css left dormant). */
-
 .config-section {
   margin-top: 28px;
   padding-top: 4px;
@@ -283,7 +281,6 @@ body {
   font-size: 12px;
 }
 .config-field span span { display: inline; margin: 0; }
-/* [M6 declutter] Subtitle language picker styles removed. */
 .config-input {
   width: 100%;
   height: 40px;
@@ -300,7 +297,6 @@ body {
   border-color: #4c7eff;
   box-shadow: 0 0 0 3px rgba(76, 126, 255, 0.12);
 }
-/* [M6 declutter] Xtream/Subtitles/AI multi-column and provider-status styles removed. */
 .config-save {
   width: 100%;
   margin-top: 14px;
@@ -461,7 +457,6 @@ body {
   vertical-align: -1px;
 }
 
-/* [M6 declutter] Uploaded playlist list styles removed; toast moved from remote.css. */
 .phone-toast {
   position: fixed;
   z-index: 20;

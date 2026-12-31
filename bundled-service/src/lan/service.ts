@@ -2,8 +2,7 @@
  * LAN feature — webOS service integration. Owns the shared HTTP server's
  * lifecycle (bind/rebind/teardown) and the Luna methods the in-app client
  * drives (start/stop/heartbeat) plus the serviceEvents push channel. The pure
- * HTTP routing lives in lan/server.ts; setup and upload state live in their
- * respective modules.
+ * HTTP routing lives in lan/server.ts; setup state lives in setup/.
  */
 
 import * as http from 'http';
@@ -11,8 +10,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { SetupActionStore } from '../setup/actions';
 import { SetupStateStore } from '../setup/state';
-import { CompanionBridge } from '../companion/bridge';
-import { createVolumeControl, type VolumeControl } from '../companion/audio';
 import { startServer, type ServiceChangeEvent } from './server';
 import { loadSetupCredentials } from './credentials';
 import { createKeepAlive, type ActivityManagerLike } from '../keep-alive';
@@ -70,14 +67,12 @@ export function startLanStandalone(dataDir: string): void {
     .catch((err) => log.error('startServer failed:', err));
 }
 
-// Wire the shared LAN feature onto the Luna service.
-// [M6 declutter] The app now calls `start` only on demand when the user opens
-// phone setup in Settings (auto-stopping on leave or after 10 min idle). All
-// backend HTTP routes and Luna contracts stay intact for upstream compatibility.
+// Wire the shared LAN feature onto the Luna service. The app calls `start`
+// only on demand when the user opens phone setup in Settings (auto-stopping
+// on leave or after 10 min idle).
 export function registerLanService(
   service: LunaService,
   dataDir: string,
-  volume: VolumeControl = createVolumeControl(null),
   preferredPorts: readonly number[] = LAN_PORTS,
 ): void {
   let server: http.Server | null = null;
@@ -90,7 +85,6 @@ export function registerLanService(
   const subscribers: LunaMsg[] = [];
   const setupActions = new SetupActionStore();
   const setupState = new SetupStateStore();
-  const companion = new CompanionBridge();
   // The token outlives the process, so a bookmarked phone page stays paired.
   const credentials = loadSetupCredentials(dataDir);
   // The bound port is tried first again, so a phone page open on it keeps
@@ -132,7 +126,7 @@ export function registerLanService(
     bindInProgress = true;
     log.info('(re)binding HTTP server');
     const bind = (port: number): Promise<{ server: http.Server; port: number }> =>
-      startServer(port, dataDir, broadcastChange, setupActions, setupState, companion, volume, credentials);
+      startServer(port, dataDir, broadcastChange, setupActions, setupState, credentials);
     const candidates = lastPort ? [lastPort] : [];
     for (const port of preferredPorts) if (port !== lastPort) candidates.push(port);
     candidates.push(0);
@@ -201,8 +195,6 @@ export function registerLanService(
     const droppedSubs = subscribers.length;
     subscribers.length = 0;
     keepAlive.release();
-    // Held phone requests would keep the closing server's sockets open.
-    companion.reset();
     const wasRunning = !!server;
     if (server) {
       const s = server;
@@ -222,7 +214,7 @@ export function registerLanService(
   });
 
   // Push channel: clients subscribe once and the service calls
-  // msg.respond({event}) whenever uploads mutate or a setup action is queued.
+  // msg.respond({event}) whenever a setup action is queued.
   service.register('serviceEvents', (msg) => {
     if (msg.isSubscription) {
       cancelIdleStop();

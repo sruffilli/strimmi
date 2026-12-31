@@ -70,7 +70,7 @@ describe('registerLanService', () => {
     const second = await takenPort();
     const third = await freePort();
     const { service, call } = fakeService();
-    registerLanService(service, dataDir, undefined, [first, second, third]);
+    registerLanService(service, dataDir, [first, second, third]);
     try {
       expect((await call('start')).port).toBe(third);
       const logged = log.mock.calls.map(args => args.join(' '));
@@ -81,7 +81,7 @@ describe('registerLanService', () => {
     }
 
     const all = fakeService();
-    registerLanService(all.service, dataDir, undefined, [first, second]);
+    registerLanService(all.service, dataDir, [first, second]);
     try {
       const port = (await all.call('start')).port as number;
       expect(port).toBeGreaterThan(0);
@@ -97,7 +97,7 @@ describe('registerLanService', () => {
     const first = await takenPort();
     const second = await freePort();
     const { service, call } = fakeService();
-    registerLanService(service, dataDir, undefined, [first, second]);
+    registerLanService(service, dataDir, [first, second]);
     expect((await call('start')).port).toBe(second);
     await call('stop');
     await Promise.all(held.splice(0).map(s => new Promise(resolve => s.close(resolve))));
@@ -114,13 +114,13 @@ describe('registerLanService', () => {
     const first = await takenPort();
     const second = await freePort();
     const before = fakeService();
-    registerLanService(before.service, dataDir, undefined, [first, second]);
+    registerLanService(before.service, dataDir, [first, second]);
     expect((await before.call('start')).port).toBe(second);
     await before.call('stop');
     await Promise.all(held.splice(0).map(s => new Promise(resolve => s.close(resolve))));
 
     const after = fakeService();
-    registerLanService(after.service, dataDir, undefined, [first, second]);
+    registerLanService(after.service, dataDir, [first, second]);
     try {
       expect((await after.call('start')).port).toBe(second);
     } finally {
@@ -133,7 +133,7 @@ describe('registerLanService', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     const free = await freePort();
     const { service, call } = fakeService();
-    registerLanService(service, dataDir, undefined, [70000, free]);
+    registerLanService(service, dataDir, [70000, free]);
     try {
       expect((await call('start')).port).toBe(free);
     } finally {
@@ -146,7 +146,7 @@ describe('registerLanService', () => {
     vi.spyOn(console, 'log').mockImplementation(() => {});
     const port = await freePort();
     const { service, call } = fakeService();
-    registerLanService(service, dataDir, undefined, [port]);
+    registerLanService(service, dataDir, [port]);
     const started = call('start');
     await call('stop');
     expect((await started).running).toBe(false);
@@ -163,7 +163,7 @@ describe('registerLanService', () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lan-svc-'));
     const log = vi.spyOn(console, 'log').mockImplementation(() => {});
     const { service, call, subscribe } = fakeService();
-    registerLanService(service, dataDir, undefined, []);
+    registerLanService(service, dataDir, []);
     const port = (await call('start')).port;
     const close = subscribe();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -196,7 +196,7 @@ describe('registerLanService', () => {
   ])('keeps the port when %s', async (_label, reload) => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lan-svc-'));
     const svc = fakeService();
-    registerLanService(svc.service, dataDir, undefined, []);
+    registerLanService(svc.service, dataDir, []);
     const port = (await svc.call('start')).port;
     const close = svc.subscribe();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -213,12 +213,12 @@ describe('registerLanService', () => {
   it('keeps the setup token when the service process restarts', async () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lan-svc-'));
     const before = fakeService();
-    registerLanService(before.service, dataDir, undefined, []);
+    registerLanService(before.service, dataDir, []);
     const token = await tokenAt((await before.call('start')).port);
     await before.call('stop');
 
     const after = fakeService();
-    registerLanService(after.service, dataDir, undefined, []);
+    registerLanService(after.service, dataDir, []);
     try {
       expect(await tokenAt((await after.call('start')).port)).toBe(token);
     } finally {
@@ -229,7 +229,7 @@ describe('registerLanService', () => {
   it('keeps the port and setup token across stop and start, so an open phone page reconnects', async () => {
     dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'lan-svc-'));
     const { service, call } = fakeService();
-    registerLanService(service, dataDir, undefined, []);
+    registerLanService(service, dataDir, []);
 
     const first = await call('start');
     const token = await tokenAt(first.port);

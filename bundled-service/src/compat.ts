@@ -121,15 +121,6 @@ export function padStart(value: string, length: number, fill: string): string {
   return padding.slice(0, length - value.length) + value;
 }
 
-export function stringEndsWith(value: string, search: string): boolean {
-  const nativeEndsWith = (value as unknown as {
-    endsWith?: (searchString: string) => boolean;
-  }).endsWith;
-  return nativeEndsWith
-    ? nativeEndsWith.call(value, search)
-    : value.slice(-search.length) === search;
-}
-
 export function isSafeInteger(value: number): boolean {
   const nativeIsSafeInteger = (Number as unknown as {
     isSafeInteger?: (candidate: number) => boolean;

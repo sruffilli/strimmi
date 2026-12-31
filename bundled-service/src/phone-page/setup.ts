@@ -1,8 +1,5 @@
 // The Setup page: pairing, language picker, configured M3U playlist URLs,
 // manual XMLTV EPG sources, and toast feedback.
-// [M6 declutter] Remote/Search tabs, Xtream accounts, Online subtitles, AI
-// settings, and M3U file uploads were removed from this page; backend routes
-// and remote.ts/remote.css stay dormant on disk for upstream compatibility.
 import type { ManualEpgSource, SetupActionPayload, SetupState } from '../shared/setup';
 import { authenticatedUrl, onTokenRejected, onTokenReplaced, rejectSetupToken, setSetupToken, setupToken } from './auth';
 import { isLocale, locale, LOCALE_CODES, localeName, setLocale, tr, type Locale, type MessageKey } from './i18n';
@@ -82,11 +79,6 @@ export function setStaticMessages(): void {
   document.querySelectorAll('[data-placeholder-message]').forEach((el) => {
     el.setAttribute('placeholder', tr(el.getAttribute('data-placeholder-message') as MessageKey));
   });
-  document.querySelectorAll('[data-label-message]').forEach((el) => {
-    const label = tr(el.getAttribute('data-label-message') as MessageKey);
-    el.setAttribute('aria-label', label);
-    el.setAttribute('title', label);
-  });
   renderEpgSources();
 }
 
@@ -127,7 +119,6 @@ document.addEventListener('keydown', (event) => {
 
 function showSetup(): void {
   pairCard.hidden = true;
-  // [M6 declutter] app-tabs / remote / search removed; go straight to Setup after pairing.
   setupCard.hidden = false;
   void refreshSetupState();
 }
@@ -356,8 +347,6 @@ function submitEpgSetup(form: HTMLFormElement): void {
 
 function submitSetup(form: HTMLFormElement): void {
   const action = form.getAttribute('data-action');
-  // [M6 declutter] Only `playlist` and `manual-epg-sources` forms remain;
-  // `xtream`, `online-subtitles`, and `ai` were removed from the phone UI.
   if (action === 'manual-epg-sources') {
     submitEpgSetup(form);
     return;
@@ -433,8 +422,6 @@ function configuredItem(kind: string, title: string, detail: string, sourceId: s
 function renderSources(state: Partial<SetupState>): void {
   clear(configuredList);
   let count = 0;
-  // [M6 declutter] Show M3U playlist URLs only; xtreamAccounts and uploadedPlaylists
-  // remain in the shared SetupState wire contract for upstream compatibility.
   for (const item of state.playlists || []) {
     configuredList.appendChild(configuredItem('URL', item.name, item.url, item.id, item.enabled !== false));
     count += 1;
@@ -450,7 +437,6 @@ function renderSources(state: Partial<SetupState>): void {
 function renderSetupState(state: Partial<SetupState>): void {
   lastState = state;
   renderSources(state);
-  // [M6 declutter] EPG scope options cover M3U playlist URLs only.
   epgPlaylists = [];
   for (const item of state.playlists || []) epgPlaylists.push({ id: item.id, name: item.name });
   if (!epgDirty) {

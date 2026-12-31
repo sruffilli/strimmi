@@ -16,7 +16,6 @@ const {
   themeMock,
   toastMock,
   setupMock,
-  uploadMock,
   xtreamMock,
   healthMock,
   motionMock,
@@ -207,10 +206,6 @@ const {
       getInfo: vi.fn(async (): Promise<ServiceInfo | null> => null),
       resetPairing: vi.fn(async (): Promise<boolean> => true),
     },
-    uploadMock: {
-      remove: vi.fn(async () => true),
-      reconcile: vi.fn(async () => undefined),
-    },
     // Default to "unverifiable" so a stray Check is inert; tests opt in with
     // mockResolvedValueOnce. Never touches the network.
     xtreamMock: {
@@ -262,13 +257,6 @@ vi.mock('../services/xtream-client', () => ({
     getAccountInfo: xtreamMock.getAccountInfo,
     getLiveCategories: xtreamMock.getLiveCategories,
   }),
-}));
-vi.mock('../services/upload-client', () => ({
-  UploadClient: uploadMock,
-  uploadIdFromUrl: (url: string) => {
-    const m = url.match(/\/uploads\/([^/]+?)(?:\.m3u)?$/i);
-    return m ? decodeURIComponent(m[1]) : '';
-  },
 }));
 vi.mock('../services/reminder-service', () => ({
   ReminderService: {
