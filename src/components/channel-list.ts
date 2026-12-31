@@ -27,14 +27,13 @@ import { RecentlyWatchedService, type RecentlyWatchedItem } from '../services/re
 import { ChannelHealthService } from '../services/channel-health';
 import { groupIcon } from './group-icon';
 import { playlistLanguage } from '../utils/group-genre';
-import { AI_ICON, NAV_HORIZONTAL_ICON, PLAYING_ICON, favoriteIcon } from './icons';
+import { NAV_HORIZONTAL_ICON, PLAYING_ICON, favoriteIcon } from './icons';
 import { backKey, okHint } from './key-hints';
 import { channelLockBadge, liveGroupLockBadge } from './parental-badge';
 import { showToast } from './toast';
 import { getLocale, t, tp, type SupportedLocale } from '../i18n';
 import { ChannelListEditor } from './channel-list-editor';
 import { VirtualList } from '../utils/virtual-list';
-import { liveSource, ProgramTranslation, programTitle, programView, type TranslationItem } from './program-translation';
 import { VirtualScrollGuard } from '../utils/virtual-scroll';
 import { CONFIG } from '../config';
 
@@ -106,14 +105,7 @@ export class ChannelList {
   private recentItems: RecentlyWatchedItem[] = [];
   private footerReturnRow: string | null = null;
   private readonly logos = new ChannelLogoLoader(2);
-  // What the visible rows and the preview show, sent as one surface so one
-  // request translates both.
-  private rowTranslations: TranslationItem[] = [];
-  private previewTranslations: TranslationItem[] = [];
-  // Something Live shows could be translated, so its legend offers to.
-  private translatableShown = false;
-  private recentTranslationFrame: number | null = null;
-  private readonly stopTranslationUpdates: () => void;
+  private recentLogoFrame: number | null = null;
   private readonly channelVirtualizer = withLeading(new VirtualList({
     itemSize: CHANNEL_ROW_STRIDE,
     overscan: CHANNEL_OVERSCAN,
@@ -177,9 +169,6 @@ export class ChannelList {
     // One list per app; a new instance takes the id over.
     liveList?.dispose();
     liveList = this;
-    this.stopTranslationUpdates = ProgramTranslation.subscribe(() => {
-      if (inShownView(this.container)) this.render(false);
-    });
     this.focusScope = Focus.register({
       id: 'live.channels',
       mode: () => this.editor.mode,
@@ -269,10 +258,6 @@ export class ChannelList {
     this.container.setAttribute('data-self-activate', '');
     this.container.addEventListener('click', (e: MouseEvent) => {
       if (e.target instanceof HTMLInputElement) return;
-      if (e.target instanceof Element && e.target.closest('[data-live-translate]')) {
-        ProgramTranslation.toggle();
-        return;
-      }
       if (this.editor.consumePointerClick()) return;
       this.onPointerRelease(e.clientX, e.clientY);
     });
@@ -291,12 +276,10 @@ export class ChannelList {
       if (!target.classList.contains('channel-main')) return;
       this.showChannelScrollbar(target);
       if (this.currentGroup === 'builtin:recently-watched') {
-        // Recently Watched renders every row, so only what it shows changes.
-        if (this.recentTranslationFrame !== null) return;
-        this.recentTranslationFrame = requestAnimationFrame(() => {
-          this.recentTranslationFrame = null;
+        if (this.recentLogoFrame !== null) return;
+        this.recentLogoFrame = requestAnimationFrame(() => {
+          this.recentLogoFrame = null;
           this.loadVisibleLogos();
-          this.gatherRowTranslations(true, []);
         });
         return;
       }
@@ -562,7 +545,6 @@ export class ChannelList {
     if (ensureFocus && showingRecent) this.recentToReveal = this.nav.focused?.dataset.key ?? null;
     this.syncScope(ensureFocus || pending ? 'key' : 'render');
     this.loadVisibleLogos();
-    this.gatherRowTranslations(showingRecent, filteredChannels);
   }
 
   private showChannelScrollbar(main: HTMLElement): void {
@@ -671,9 +653,8 @@ export class ChannelList {
   dispose(): void {
     this.logos.cancel();
     if (this.scrollFrame !== null) cancelAnimationFrame(this.scrollFrame);
+    if (this.recentLogoFrame !== null) cancelAnimationFrame(this.recentLogoFrame);
     if (liveList === this) liveList = null;
-    this.stopTranslationUpdates();
-    ProgramTranslation.release(this);
     this.focusScope.dispose();
     this.editor.dispose();
   }
@@ -688,25 +669,11 @@ export class ChannelList {
     return PlaylistService.channels[Number(row.dataset.channelIndex)];
   }
 
-  // A pointer's way to turn translation over here; the keys turn it over in
-  // the Guide or the player's info, as every color key has a meaning in Live.
-  // It takes no focus, so the D-pad never stops on it.
-  private translateHint(): Safe | '' {
-    if (!ProgramTranslation.active && !this.translatableShown) return '';
-    return html`
-      <button type="button" class="edit-hint edit-action preview-list-translate" data-key="live-translate"
-              tabindex="-1" data-self-activate data-live-translate>
-        <span class="ai-icon">${raw(AI_ICON)}</span>
-        <span>${t(ProgramTranslation.active ? 'ai.showOriginal' : 'ai.translateProgramInfo')}</span>
-      </button>`;
-  }
-
   private renderPreviewHints(): Safe | string {
     const state = this.getPreviewHintState();
     if (state === 'off') return '';
-    const translate = this.translateHint();
     return html`
-      <div class="edit-hints preview-list-hints ${translate ? 'has-translate' : ''}">
+      <div class="edit-hints preview-list-hints">
         <div class="preview-list-context">
           ${okHint(t('preview.open'), { 'data-preview-list-open': '' })}
           ${state === 'active' ? html`
@@ -714,7 +681,6 @@ export class ChannelList {
               ${raw(NAV_HORIZONTAL_ICON)}
               <span>${t('preview.controls')}</span>
             </span>` : ''}
-          ${translate}
           ${state === 'active' ? html`
             <span class="edit-hint preview-list-close" data-preview-list-close>
               ${backKey()}
@@ -1149,13 +1115,6 @@ export class ChannelList {
 
   leaveView(): void {
     this.logos.cancel();
-    ProgramTranslation.release(this);
-  }
-
-  /** What the live preview shows now and next, sent with the rows' programs. */
-  showPreviewTranslations(items: TranslationItem[]): void {
-    this.previewTranslations = items;
-    this.publishTranslations();
   }
 
   loadVisibleLogos(): void {
@@ -1172,56 +1131,6 @@ export class ChannelList {
       const box = row.getBoundingClientRect();
       return box.bottom > view.top && box.top < view.bottom;
     });
-  }
-
-  // The rows on screen show what airs now on each channel, which translation translates.
-  private gatherRowTranslations(showingRecent: boolean, channels: Channel[]): void {
-    const main = this.container.querySelector<HTMLElement>('.channel-main');
-    let shown: Channel[];
-    if (showingRecent) {
-      shown = this.visibleRecentChannels(main);
-    } else {
-      const visible = this.channelVirtualizer.getVisibleRange(
-        channels.length,
-        main?.clientHeight || CHANNEL_VIEWPORT_FALLBACK,
-      );
-      shown = channels.slice(visible.start, visible.end);
-    }
-    const items: TranslationItem[] = [];
-    for (const channel of shown) {
-      const epgId = EpgService.findChannelId(channel, true);
-      const now = epgId ? EpgService.getNowPlaying(epgId) : null;
-      // A row shows only the title, so a program without one has nothing to translate.
-      if (now && now.title.trim()) items.push({ source: liveSource(channel), text: now });
-    }
-    this.rowTranslations = items;
-    this.publishTranslations();
-  }
-
-  // Recently Watched renders every row, so it asks the layout which show.
-  private visibleRecentChannels(main: HTMLElement | null): Channel[] {
-    if (!main) return [];
-    const bounds = main.getBoundingClientRect();
-    const laidOut = bounds.height > 0;
-    const shown: Channel[] = [];
-    main.querySelectorAll<HTMLElement>('.recent-live[data-recent-index]').forEach(row => {
-      const item = this.recentItems[Number(row.dataset.recentIndex)];
-      if (!item || item.kind !== 'live') return;
-      const rect = row.getBoundingClientRect();
-      if (!laidOut || (rect.bottom > bounds.top && rect.top < bounds.bottom)) shown.push(item.channel);
-    });
-    return shown;
-  }
-
-  private publishTranslations(): void {
-    const showing = inShownView(this.container) && !this.editor.isEditing;
-    const items = showing ? this.rowTranslations.concat(this.previewTranslations) : [];
-    ProgramTranslation.show(this, items);
-    const translatable = items.some(item => ProgramTranslation.translatable(item.source, item.text));
-    if (translatable === this.translatableShown) return;
-    this.translatableShown = translatable;
-    // The legend's offer comes or goes with what is shown.
-    if (showing && !ProgramTranslation.active && this.getPreviewHintState() !== 'off') this.render(false);
   }
 
   private renderChannel(ch: Channel, favs: string[], position: number, top: number): Safe {
@@ -1256,7 +1165,7 @@ export class ChannelList {
           ${showSource
             ? html`<div class="channel-now channel-source-name">${ch.sourceName}</div>`
             : (nowPlaying
-                ? html`<div class="channel-now">${programTitle(programView(liveSource(ch), nowPlaying))}</div>`
+                ? html`<div class="channel-now">${nowPlaying.title}</div>`
                 : '')}
           ${liveProgress}
         </div>
@@ -1289,7 +1198,7 @@ export class ChannelList {
             <div class="channel-name">${raw(channelLockBadge(item.channel))}${
               isFav ? raw(favoriteIcon(true)) : ''
             }${item.channel.name}</div>
-            ${nowPlaying ? html`<div class="channel-now">${programTitle(programView(liveSource(item.channel), nowPlaying))}</div>` : ''}
+            ${nowPlaying ? html`<div class="channel-now">${nowPlaying.title}</div>` : ''}
             ${liveProgress}
           </div>
           ${this.renderHealth(item.channel)}

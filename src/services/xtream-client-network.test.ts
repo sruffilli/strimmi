@@ -72,23 +72,6 @@ describe('XtreamClient over the shared reference panel', () => {
     })));
     expect(await client.getShortEpg(channel.streamId)).toEqual(archive?.slice(1));
   });
-
-  it('resolves secondary-category titles to movie_data and season details', async () => {
-    usePanel({ profile: 'full', catalog: { ratings: 'five-based', movieDataOnly: true } });
-    const client = createXtreamClient(creds);
-    const [movie] = await client.getVodStreams('3');
-    expect(movie).toMatchObject({ categoryIds: ['1', '3'], rating: '8.4' });
-    expect(await client.getVodInfo(movie.streamId)).toMatchObject({
-      plot: 'Alternate movie plot 10', rating: '8.4', containerExtension: 'mp4',
-    });
-    const [series] = await client.getSeries('4');
-    expect(series.categoryIds).toEqual(['2', '4']);
-    const detail = await client.getSeriesInfo(series.seriesId);
-    expect(detail?.seasons).toEqual([1, 2]);
-    expect(detail?.episodesBySeason[2][0]).toMatchObject({
-      id: '21', season: 2, subtitles: [{ url: creds.baseUrl + '/sub1.srt' }],
-    });
-  });
 });
 
 describe('XtreamClient over a failing panel', () => {

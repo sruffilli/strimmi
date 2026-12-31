@@ -1,14 +1,9 @@
-import type { Action, AudioTrackOption, Channel, SubtitleTrackOption, TranslationLanguageOption } from '../types';
+import type { Action, AudioTrackOption, Channel, SubtitleTrackOption } from '../types';
 import { CONFIG } from '../config';
 import { $, html, inShownView, onceTransitionEnd, raw, withInstantScroll, type Safe } from '../utils/dom';
 import { morph } from '../utils/morph';
 import { ASPECT_ICON, AUDIO_ICON, QUALITY_ICON, SUBTITLE_ICON } from './icons';
-// [M6 declutter] Type-only imports kept solely for ignored trailing constructor
-// compatibility parameters while app.ts drops removed Playback speed, Phone Remote,
-// online subtitle search/offset, and AI translation wiring.
-import type { ServiceInfo } from '../../shared/setup';
 import { t } from '../i18n';
-import type { PlaybackRate, PlaybackRateState } from '../services/playback-rate';
 import { Focus, type FocusScope, type Via } from '../navigation/focus-scope';
 import { InputMode } from '../navigation/input-mode';
 import { positionRowRing, rowFocusLayer } from '../navigation/row-focus-band';
@@ -37,8 +32,6 @@ const MENU_ITEMS = [
 ] as const;
 
 // Sentinel data-menu-action values for the non-color rows.
-// [M6 declutter] Online subtitle search, subtitle sync/offset, AI subtitle translation,
-// Playback speed, and Phone Remote menu actions/subviews were removed from the UI.
 const OPEN_AUDIO = '__audio_open__';
 const BACK = '__menu_back__';
 const PICK_AUDIO = '__audio_track__';
@@ -105,27 +98,13 @@ export class PlayerMenu {
     selectAudioTrack: (index: number) => void,
     getSubtitleTracks: () => SubtitleTrackOption[],
     selectSubtitleTrack: (index: number) => void,
-    // [M6 declutter] Subtitle offset/search, playback speed, AI translation, and
-    // phone remote parameters are accepted and ignored for compatibility with app.ts;
-    // dormant underlying services remain intact for upstream cherry-picks.
-    _getSubtitleOffsetState: () => { available: boolean; label: string } = () => ({ available: false, label: '0.00 s' }),
-    _openSubtitleOffset: () => void = () => {},
-    _getPlaybackRateState: () => PlaybackRateState = () => ({ available: false, rate: 1 }),
-    _selectPlaybackRate: (rate: PlaybackRate) => Promise<boolean> = () => Promise.resolve(false),
-    _subtitleSearchAvailable: () => boolean = () => false,
-    _openSubtitleSearch: () => void = () => {},
     // null hides the Aspect Ratio row.
     getAspectRatio: () => AspectRatio | null = () => null,
     selectAspectRatio: (mode: AspectRatio) => void = () => {},
     // null hides the Video Quality row.
     getQuality: () => QualityMenuState | null = () => null,
     selectQuality: (pick: QualityOverride | null) => void = () => {},
-    _getTranslateLabel: () => string | null = () => null,
-    _translateSubtitles: (target?: string) => void = () => {},
     private onVisibilityChange: () => void = () => {},
-    _getTranslateLanguages: () => TranslationLanguageOption[] | null = () => null,
-    _phoneRemoteAvailable: () => boolean = () => false,
-    _getPhoneRemote: () => Promise<ServiceInfo | null> = () => Promise.resolve(null),
   ) {
     this.getCurrentChannel = getCurrentChannel;
     this.onAction = onAction;

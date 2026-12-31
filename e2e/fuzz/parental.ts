@@ -1,4 +1,4 @@
-import { expect, routeFakeAi, type Page } from '../helpers';
+import { expect, type Page } from '../helpers';
 import { channelPlaylist } from '../fixtures/live';
 import { CONFIRM, TAB_BAR, clickAt, openSettings, waitShown, type Surface } from './shared';
 
@@ -106,8 +106,6 @@ export const parentalFuzzSurfaces: Record<string, Surface> = {
     shows: PROMPT,
     from: `${VIEW}, ${TAB_BAR}`,
     needs: [],
-    // An AI the prompt can ask, so Find with AI shows; it is never confirmed.
-    seed: async (page) => { await routeFakeAi(page, () => ({ flagged: [] })); },
     enter: enterParentalPrompt,
     variants: ['remove-all', 'ai'],
     avoid: [CONFIRM, ...PARENTAL_AVOID],
@@ -124,12 +122,6 @@ export const parentalFuzzSurfaces: Record<string, Surface> = {
       const playlist = channelPlaylist(200, { group: (i) => `Group ${String(i % 24 + 1)}` });
       await page.route('**/get.php*', (r) => r.fulfill({
         status: 200, contentType: 'application/x-mpegurl', body: playlist,
-      }));
-      // Every group flagged, half of them high-confidence.
-      await routeFakeAi(page, (user) => ({
-        flagged: (JSON.parse(user) as { items: Array<{ i: number }> }).items.map((item) => ({
-          i: item.i, verdict: item.i % 3 ? 'mature' : 'adult', confidence: item.i % 2 ? 'low' : 'high',
-        })),
       }));
     },
     enter: enterParentalReview,

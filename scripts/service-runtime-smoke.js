@@ -115,18 +115,7 @@ var state = {
     name: 'Alpha',
     url: 'http://host/a',
   }],
-  xtreamAccounts: [],
-  uploadedPlaylists: [],
   manualEpgSources: [],
-  onlineSubtitles: {
-    preferredLanguage: '',
-    subdlConfigured: false,
-    assrtConfigured: false,
-    opensubtitlesConfigured: false,
-    opensubtitlesApiKeyConfigured: false,
-    opensubtitlesPasswordConfigured: false,
-    opensubtitlesUsername: '',
-  },
 };
 
 startServer(0, dataDir).then(function (bound) {

@@ -1,4 +1,4 @@
-import { dismissPlayerOsd, enterTab, test, expect, isChromium53, neuterVideo, routeLiveManifest, routePlaylist, routeFakeAi, type FakeAiServer, type Page, liveLoaded, settled, pinClock, holdClock, NOW, HOUR_MS, xmltvTime } from './helpers';
+import { dismissPlayerOsd, enterTab, test, expect, isChromium53, neuterVideo, routeLiveManifest, routePlaylist, type Page, liveLoaded, settled, pinClock, holdClock, NOW, HOUR_MS, xmltvTime } from './helpers';
 import { type Browser } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { findGappedLooseText, measureLooseText, newLegacyPage, pixelDiff } from './pixel-parity';
@@ -660,44 +660,6 @@ const XTREAM_SCREENS: Screen[] = [
   },
 ];
 
-// The AI features' surfaces that survive M6 (EPG mapping suggestions and
-// parental Find with AI), against one fake AI server per page that answers
-// each request by its shape.
-interface FakeAi { server: FakeAiServer; failProbe: boolean }
-
-const fakeAi = new WeakMap<Page, FakeAi>();
-
-async function routeParityAi(page: Page): Promise<void> {
-  const state: FakeAi = { server: { sent: [] }, failProbe: false };
-  state.server = await routeFakeAi(page, (user) => answerAi(user, state));
-  fakeAi.set(page, state);
-}
-
-function answerAi(user: string, state: FakeAi): unknown {
-  if (/^\[[TD]?1\] /.test(user)) return user.split('\n').map((line) => `${line} (l2)`).join('\n');
-  if (/^Channel: /m.test(user)) return { matches: [{ number: 1, confidence: 'high' }] };
-  if (user.indexOf('Return ok=true') >= 0) return state.failProbe ? 500 : { ok: true, word: 'bravo' };
-  let sent: { items?: Array<{ i: number; name?: string }>; types?: unknown; query?: unknown } = {};
-  try {
-    sent = JSON.parse(user) as typeof sent;
-  } catch { /* answered below */ }
-  if (sent.items) {
-    return sent.items[0]?.name === undefined
-      ? { items: sent.items.map((item) => ({ i: item.i, g: 'sports' })) }
-      : { flagged: sent.items.flatMap((item) => item.name === 'Group B' ? [{ i: item.i, verdict: 'adult', confidence: 'high' }]
-        : item.name === 'Group A' ? [{ i: item.i, verdict: 'mature', confidence: 'low' }] : []) };
-  }
-  if (sent.types) {
-    if (sent.query === 'talk') return 400;
-    return { types: ['program'], keywords: [], groups: [], genres: ['Sports'], time: 'any', from_hour: -1, to_hour: -1 };
-  }
-  if (typeof sent.query === 'string' && Object.keys(sent).length === 1) {
-    return { alternatives: [{ text: 'bravo', lang: 'l1', kind: 'translation' }] };
-  }
-  console.log(`legacy layout parity: unexpected AI request ${JSON.stringify(user.slice(0, 120))}`);
-  return 500;
-}
-
 function pressKeyCode(p: Page, keyCode: number): Promise<void> {
   return p.evaluate((k) => {
     document.dispatchEvent(new KeyboardEvent('keydown', { keyCode: k, bubbles: true }));
@@ -733,7 +695,6 @@ async function prepareAiM3U(page: Page): Promise<void> {
     localStorage.setItem('iptv_playlists', JSON.stringify([{ id: 'p1', name: 'Source 1', url: 'http://host/playlist.m3u' }]));
     localStorage.setItem('iptv_manual_epg_sources', JSON.stringify([{ url: 'http://host/guide.xml', playlistIds: [] }]));
   });
-  await routeParityAi(page);
   await page.goto('/');
   await liveLoaded(page);
   await expect(page.locator('.epg-tl-surface')).toBeVisible();

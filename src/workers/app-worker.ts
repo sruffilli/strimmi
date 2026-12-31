@@ -2,7 +2,6 @@ import '../polyfills';
 import { cancelM3ULoad, fetchAndParseM3UInWorker } from '../parsers/m3u-loader';
 import { cancelXMLTVLoad, fetchAndParseXMLTVInWorker } from '../parsers/xmltv-loader';
 import { cancelLiveStreamsCatalog, loadLiveStreamsCatalog } from '../services/xtream-client';
-import { cancelXtreamCatalogStream, streamXtreamCatalogInWorker } from '../services/xtream-catalog-stream';
 import { adoptHeldValue, matchHeldEpg, measureHeldValue, releaseHeldValue, writeHeldValue } from './held-values';
 import { exposeWorkerTasks, type WorkerTaskHandlers } from './worker-rpc';
 import { SearchWorkerIndex } from './search-index';
@@ -30,12 +29,6 @@ const handlers: WorkerTaskHandlers<AppWorkerTasks> = {
     cancelLiveStreamsCatalog(request.token);
     return Promise.resolve();
   },
-  'xtream.catalog-stream': (request, emitChunk) =>
-    streamXtreamCatalogInWorker(request, emitChunk, ref => searchIndex.catalogList({ store: 'catalog-cache', ...ref }, true)),
-  'xtream.catalog-stream.cancel': (request) => {
-    cancelXtreamCatalogStream(request.token);
-    return Promise.resolve();
-  },
   'cache.write-held': request => writeHeldValue(
     request,
     (writes, timeoutMs) => cacheDb.writeAll(writes, timeoutMs),
@@ -60,10 +53,8 @@ const handlers: WorkerTaskHandlers<AppWorkerTasks> = {
   'search.channels': request => searchIndex.channels(request),
   'search.guard': request => searchIndex.setGuard(request),
   'search.rules': request => searchIndex.rules(request),
-  'search.catalog': request => searchIndex.catalog(request),
   'search.prewarm': request => searchIndex.prewarm(request),
   'search.persist': request => searchIndex.persist(request),
-  'catalog.members': request => searchIndex.catalogMembers(request),
   'channel.tidy': request => planTidy(request.channels),
   'list-search.index': request => scopedSearchIndex.indexList(request),
   'list-search.query': request => scopedSearchIndex.queryList(request),

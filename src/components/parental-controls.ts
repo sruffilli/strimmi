@@ -10,10 +10,6 @@ import type {
   ParentalParentTarget,
   ParentalUnlockDuration,
   PlaylistEntry,
-  SeriesCategory,
-  SeriesItem,
-  VodCategory,
-  VodItem,
 } from '../types';
 import { html, raw, type Safe } from '../utils/dom';
 import { morph } from '../utils/morph';
@@ -28,18 +24,14 @@ import { PlaylistService } from '../services/playlist-service';
 import { channelKey, groupDisplayLabel } from '../utils/channel';
 import { isEnabledXtreamAccount, isSourceEnabled, selectedXtreamAccount } from '../utils/playlist';
 import {
-  loadSeries,
-  loadSeriesCategories,
-  loadVodCategories,
-  loadVodStreams,
-} from '../services/xtream-catalog';
-import { loadCatalogMemberships } from '../services/catalog-memberships';
-import { catalogCategoryIds } from '../utils/catalog-items';
-import { ParentalControlService, liveParentalRequest, parentalTargetKey } from '../services/parental-control';
+  ParentalControlService,
+  liveParentalRequest,
+  parentalTargetKey,
+} from '../services/parental-control';
 import { t, tp } from '../i18n';
 import { createLogger } from '../utils/logger';
 import { CONFIG } from '../config';
-import { AI_ICON, LOCK_ICON } from './icons';
+import { LOCK_ICON } from './icons';
 import { doneHint, keyHint, okHint } from './key-hints';
 import { AccountSwitcher } from './account-switcher';
 import { lockBadge } from './parental-badge';
@@ -47,15 +39,7 @@ import { sourceToggle, toggleGroup } from './toggle-controls';
 import { ConfirmationPrompt } from './confirmation-prompt';
 import { showToast } from './toast';
 import { isAdultGroupName } from '../utils/group-genre';
-import { ChannelCustomizationService } from '../services/channel-customization';
 import { SuggestionReview, type ReviewDecision, type ReviewItem } from './suggestion-review';
-import { LlmService } from '../services/llm/llm-service';
-import {
-  PARENTAL_AI_FEATURE,
-  planBatches,
-  suggestAdultGroups,
-  type ParentalAiGroup,
-} from '../services/parental-ai-suggestions';
 
 const log = createLogger('ParentalControls');
 
@@ -64,7 +48,6 @@ const ROW_STRIDE = 64;
 const LIST_PADDING = 4;
 const LIST_OVERSCAN = 8;
 const FALLBACK_LIST_HEIGHT = 600;
-const AI_SAMPLES = 3;
 
 type ListKind = 'group' | 'item';
 // The on/off switch is shared markup without a key of its own.
@@ -123,10 +106,6 @@ function ruleKey(entry: GroupEntry | ItemEntry): string {
 function joinSentences(first: string, second: string): string {
   if (!first || !second) return first || second;
   return /[。！？]$/.test(first) ? `${first}${second}` : `${first} ${second}`;
-}
-
-function channelKeyOf(item: ItemEntry): string {
-  return (item.target as LiveChannelTarget).channelKey;
 }
 
 function itemTarget(item: ItemEntry): LiveChannelTarget | CatalogItemTarget {
@@ -188,13 +167,6 @@ export class ParentalControls {
   private tab: 'rules' | 'options' = 'rules';
   private readonly confirmationPrompt = new ConfirmationPrompt('prompt.parental');
   private readonly review = new SuggestionReview('prompt.parental-review');
-  // `stopped`: the parent stopped it, so finished batches still count.
-  private aiRun: { controller: AbortController; stopped: boolean } | null = null;
-  private aiEligibleCache: { inputs: unknown[]; any: boolean } | null = null;
-  // Batches done and total while Find with AI runs.
-  private aiProgress: { done: number; total: number } | null = null;
-  // Read once per opening: AI settings can't change while the manager shows.
-  private aiReady = false;
   private readonly groupVirtualizer = new VirtualList({
     itemSize: ROW_STRIDE,
     overscan: LIST_OVERSCAN,
@@ -283,7 +255,6 @@ export class ParentalControls {
 
   open(): void {
     ParentalControlService.setRevealAll(true);
-    this.aiReady = LlmService.isReady(PARENTAL_AI_FEATURE);
     // Channels hidden by customization can be shown again from Settings, so
     // they must be reviewed and adopted too.
     PlaylistService.setIncludeHidden(true);
@@ -322,7 +293,6 @@ export class ParentalControls {
     this.dismissPrompt();
     this.requestController?.abort();
     this.requestController = null;
-    this.cancelAi();
     this.resetItems();
   }
 
@@ -392,8 +362,6 @@ export class ParentalControls {
       confirmLabel: t('parental.removeAll'),
       cancelLabel: t('common.cancel'),
       onConfirm: () => {
-        // A run still going would write its verdicts back.
-        this.cancelAi();
         ParentalControlService.clearRules();
         showToast(t('parental.allRemoved'));
         this.render();
@@ -505,13 +473,11 @@ export class ParentalControls {
   refreshChannels(uploadsChanged = false): void {
     if (this.accountLoading) return;
     if (uploadsChanged) {
-      const previous = this.sources[this.sourceIndex]?.key;
       const group = this.groups[this.groupIndex]?.key;
       const focus = this.focusScope.focusKey;
       this.adoptSources();
       this.sourceIndex = this.sourceIndexFor(this.kind);
       const source = this.sources[this.sourceIndex];
-      if (source?.key !== previous) this.cancelAi();
       if (!source) {
         this.requestController?.abort();
         this.groups = [];
@@ -547,8 +513,6 @@ export class ParentalControls {
     const source = this.sources[index];
     if (!source) return;
     this.requestController?.abort();
-    // A reload of the shown source keeps a running check; its results key by group.
-    if (this.sources[this.sourceIndex]?.key !== source.key) this.cancelAi();
     const controller = new AbortController();
     this.requestController = controller;
     this.sourceIndex = index;
@@ -590,15 +554,7 @@ export class ParentalControls {
         });
         this.adoptLiveSource(source.account, this.groupTargets());
       } else {
-        const categories = source.kind === 'vod'
-          ? await loadVodCategories(source.account, controller.signal)
-          : await loadSeriesCategories(source.account, controller.signal);
-        if (controller.signal.aborted) return;
-        this.groups = categories.map(category => this.catalogGroup(source, category));
-        if (this.groups.length) {
-          ParentalControlService.adoptSource(source.kind, source.account.id, this.groupTargets());
-        }
-        void this.mapCatalogMembers(source, controller.signal);
+        this.groups = [];
       }
     } catch (err) {
       if (!controller.signal.aborted) {
@@ -624,65 +580,6 @@ export class ParentalControls {
     }
   }
 
-  // The worker returns group hints, not the entire catalog or any title text.
-  private async mapCatalogMembers(source: SourceEntry, signal: AbortSignal): Promise<void> {
-    const kind = source.kind === 'vod' ? 'vod-item' : 'series-item';
-    const accountId = source.account.id;
-    const prefix = parentalTargetKey({ kind, accountId, itemId: '' });
-    const ids = ParentalControlService.itemRuleEntries()
-      .filter(([key]) => key.startsWith(prefix))
-      .map(([key]) => decodeURIComponent(key.slice(prefix.length)));
-    if (!this.groups.length) return;
-    try {
-      const summary = await loadCatalogMemberships(
-        source.account, source.kind === 'vod' ? 'vod' : 'series', ids, signal, ids.length > 0,
-      );
-      if (!summary || signal.aborted) return;
-      if (!summary.members.size && !summary.adultCategories.length) return;
-      if (summary.members.size) this.indexGroups();
-      this.suggestCategories(new Set(summary.adultCategories));
-      for (const [itemId, categoryIds] of summary.members) {
-        const key = parentalTargetKey({ kind, accountId, itemId });
-        if (!this.memberGroups.has(key) || categoryIds.length > 1) {
-          this.setMemberGroups(key, categoryIds.map(id => `${source.kind}:${accountId}:${id}`));
-        }
-      }
-      this.render();
-    } catch (err) {
-      if (!signal.aborted) {
-        log.error('Parental catalog mapping failed', 'event=parental.manager.load.failed',
-          'stage=mapping', `source=${source.key}`, err);
-      }
-    }
-  }
-
-  private catalogGroup(
-    source: SourceEntry,
-    category: VodCategory | SeriesCategory,
-  ): GroupEntry {
-    const target: CatalogCategoryTarget = {
-      kind: source.kind === 'vod' ? 'vod-category' : 'series-category',
-      accountId: source.account.id,
-      categoryId: category.id,
-    };
-    return {
-      key: `${source.kind}:${source.account.id}:${category.id}`,
-      name: category.name,
-      count: null,
-      suggested: !!category.isAdult || isAdultGroupName(category.name),
-      target,
-      members: null,
-    };
-  }
-
-  private suggestCategories(ids: Set<string>): void {
-    if (!ids.size) return;
-    for (const group of this.groups) {
-      if (group.target.kind !== 'live-group' && ids.has(group.target.categoryId)) group.suggested = true;
-    }
-    this.groupSummaryCache = null;
-  }
-
   private resetItems(): void {
     if (this.itemsTimer) clearTimeout(this.itemsTimer);
     this.itemsTimer = null;
@@ -701,7 +598,7 @@ export class ParentalControls {
     const data = el.dataset;
     const area = data.parentalItem !== undefined ? 'item'
       : data.parentalGroup !== undefined || data.parentalSuggest !== undefined
-        || data.parentalAi !== undefined || data.parentalSource !== undefined ? 'group' : null;
+        || data.parentalSource !== undefined ? 'group' : null;
     const areaChanged = area !== null && area !== this.focusArea;
     if (area) this.focusArea = area;
     const index = this.via === 'key' ? data.parentalGroup : undefined;
@@ -859,33 +756,7 @@ export class ParentalControls {
             : [];
           items = this.liveItems(channels);
         } else {
-          const categoryId = (group.target as CatalogCategoryTarget).categoryId;
-          const rows = source.kind === 'vod'
-            ? await loadVodStreams(source.account, categoryId, controller.signal)
-            : await loadSeries(source.account, categoryId, controller.signal);
-          if (controller.signal.aborted) return;
-          const adult = new Set<string>();
-          const memberships = new Map<string, string[]>();
-          items = rows.map(row => {
-            if (row.isAdult) {
-              adult.add(categoryId);
-              for (const id of catalogCategoryIds(row)) adult.add(id);
-            }
-            const item = 'streamId' in row ? this.vodItem(row) : this.seriesItem(row);
-            if (row.categoryIds?.length || (row.categoryId && row.categoryId !== categoryId)) {
-              const ids = catalogCategoryIds(row);
-              const categories = ids.includes(categoryId) ? ids : [...ids, categoryId];
-              memberships.set('streamId' in row ? row.streamId : row.seriesId, categories);
-              item.parents = categories.map(id => ({
-                kind: source.kind === 'vod' ? 'vod-category' : 'series-category',
-                accountId: source.account.id, categoryId: id,
-              }));
-              this.recordMember(item, group);
-            }
-            return item;
-          });
-          this.suggestCategories(adult);
-          StorageService.rememberCatalogMemberships(source.account.id, source.kind, memberships);
+          items = [];
         }
         if (!controller.signal.aborted) {
           log.info('Parental items loaded', 'event=parental.manager.items',
@@ -943,24 +814,6 @@ export class ParentalControls {
     };
   }
 
-  private vodItem(item: VodItem): ItemEntry {
-    const target: CatalogItemTarget = { kind: 'vod-item', accountId: item.accountId, itemId: item.streamId };
-    return {
-      key: `vod:${item.accountId}:${item.streamId}`,
-      name: item.name,
-      target,
-    };
-  }
-
-  private seriesItem(item: SeriesItem): ItemEntry {
-    const target: CatalogItemTarget = { kind: 'series-item', accountId: item.accountId, itemId: item.seriesId };
-    return {
-      key: `series:${item.accountId}:${item.seriesId}`,
-      name: item.name,
-      target,
-    };
-  }
-
   private activate(el: HTMLElement): void {
     if (el.dataset.parentalBack !== undefined) {
       this.onBack();
@@ -988,11 +841,6 @@ export class ParentalControls {
     }
     if (el.dataset.parentalSuggest !== undefined) {
       this.openReview();
-      return;
-    }
-    if (el.dataset.parentalAi !== undefined) {
-      if (this.aiRun) this.stopAi();
-      else this.findWithAi();
       return;
     }
     if (el.dataset.parentalChangePin !== undefined) {
@@ -1255,152 +1103,11 @@ export class ParentalControls {
     });
   }
 
-  // Back on the suggestion row, or the AI row, or the first group.
+  // Back on the suggestion row or the first group.
   private focusLeading(): void {
     this.groupVirtualizer.setScrollOffset(0);
     this.render();
-    this.focusSelector(this.pendingSuggestions().length ? '[data-parental-suggest]'
-      : this.aiAvailable() ? '[data-parental-ai]' : '[data-parental-group]');
-  }
-
-  // Rule matches are suggested already, a locked or dismissed group needs no
-  // suggestion, and a hidden Live group shows nothing; the AI checks the rest.
-  private aiEligible(group: GroupEntry): boolean {
-    if (group.suggested || this.isGroupLocked(group)
-      || ParentalControlService.suggestionDismissed(ruleKey(group))) return false;
-    if (!group.members) return true;
-    if (ChannelCustomizationService.isGroupHidden((group.target as LiveGroupTarget).groupKey)) return false;
-    return !group.members.length
-      || group.members.some(member => !ChannelCustomizationService.isHidden(channelKeyOf(member)));
-  }
-
-  private aiCandidates(): ParentalAiGroup[] {
-    return this.groups
-      .filter(group => this.aiEligible(group))
-      .map(group => ({ key: ruleKey(group), name: group.name, samples: this.aiSamples(group) }));
-  }
-
-  // Channel names a Live group shows; never a hidden or locked one, including
-  // one locked through a group of another playlist.
-  private aiSamples(group: GroupEntry): string[] | undefined {
-    if (!group.members) return undefined;
-    const samples: string[] = [];
-    for (const member of group.members) {
-      if (samples.length >= AI_SAMPLES) break;
-      if (ChannelCustomizationService.isHidden(channelKeyOf(member)) || this.isItemLocked(member, group)) continue;
-      samples.push(member.name);
-    }
-    return samples;
-  }
-
-  // Runs on every render, so it rechecks only when groups or rules change.
-  private aiAvailable(): boolean {
-    if (this.aiProgress) return true;
-    if (this.tab !== 'rules' || this.groupsLoading || !this.aiReady) return false;
-    const inputs: unknown[] = [
-      this.groups, ParentalControlService.rulesRevision, ParentalControlService.suggestionsRevision,
-    ];
-    const cache = this.aiEligibleCache;
-    if (cache && sameInputs(cache.inputs, inputs)) return cache.any;
-    const any = this.groups.some(group => this.aiEligible(group));
-    this.aiEligibleCache = { inputs, any };
-    return any;
-  }
-
-  private findWithAi(): void {
-    if (this.aiProgress) return;
-    const candidates = this.aiCandidates();
-    if (!candidates.length) return;
-    const requests = planBatches(candidates, LlmService.contextTokens(), LlmService.outputCap()).length;
-    this.confirmationPrompt.show({
-      title: t('parental.findWithAi'),
-      message: tp('parental.aiRequests', requests),
-      confirmLabel: t('parental.findWithAi'),
-      cancelLabel: t('common.cancel'),
-      danger: false,
-      onConfirm: () => void this.runAi(candidates),
-      onCancel: () => this.focusSelector('[data-parental-ai]'),
-    });
-  }
-
-  private async runAi(candidates: ParentalAiGroup[]): Promise<void> {
-    const source = this.sources[this.sourceIndex];
-    if (!source) return;
-    this.cancelAi();
-    const run = { controller: new AbortController(), stopped: false };
-    this.aiRun = run;
-    this.aiProgress = { done: 0, total: planBatches(candidates, LlmService.contextTokens(), LlmService.outputCap()).length };
-    this.render();
-    this.focusSelector('[data-parental-ai]');
-    const result = await suggestAdultGroups(source.kind, candidates, {
-      signal: run.controller.signal,
-      eligible: key => !ParentalControlService.groupProtectedByKey(key)
-        && !ParentalControlService.suggestionDismissed(key),
-      onProgress: (done, total) => {
-        if (run.controller.signal.aborted) return;
-        this.aiProgress = { done, total };
-        this.render();
-      },
-    });
-    if (this.aiRun !== run) return;
-    this.aiRun = null;
-    this.aiProgress = null;
-    if (result.checked.length) ParentalControlService.setAiSuggestions(result.checked, result.flagged);
-    const pending = this.pendingSuggestions().length;
-    // The run finished behind something else the parent opened: the
-    // suggestions wait on their row instead of taking over.
-    const free = this.tab === 'rules' && !this.confirmationPrompt.visible && !this.review.visible
-      && !this.switcher?.menuOpen;
-    const failure = result.failure === 'cancelled' ? null : result.failure;
-    const message = this.aiOutcome(failure, result.checked.length > 0, pending, free, run.stopped);
-    if (pending && free) {
-      this.render();
-      this.openReview(message, true);
-      return;
-    }
-    if (message) showToast(message);
-    // Focus moves only when it was on the AI row or the render took it away.
-    const key = this.focusScope.focusKey;
-    const focused = key !== null ? this.findKey(key) : null;
-    this.render();
-    if (free && (!focused || focused.dataset.parentalAi !== undefined || !focused.isConnected)) {
-      this.focusLeading();
-    }
-  }
-
-  // What the parent hears once a run ends: why AI fell short, what the
-  // review shows, or that suggestions wait on their row.
-  private aiOutcome(
-    failure: string | null,
-    checked: boolean,
-    pending: number,
-    free: boolean,
-    stopped: boolean,
-  ): string {
-    const waiting = pending && !free ? t('parental.reviewSuggestions', { count: pending }) : '';
-    // A stopped run didn't look everywhere, so it can't claim there's nothing.
-    if (!failure) return waiting || (pending || stopped ? '' : t('parental.noSuggestions'));
-    // Built-in suggestions alone fill the review the parent is about to see.
-    const fallback = free && pending > 0 && !checked;
-    const reason = failure === 'cap' || failure === 'quota'
-      ? t(fallback ? 'parental.aiLimit' : 'parental.aiLimitOnly')
-      : checked ? t('parental.aiPartial')
-        : t(fallback ? 'parental.aiUnavailable' : 'parental.aiFailed');
-    return joinSentences(reason, waiting);
-  }
-
-  // Drops the batch in flight at once; finished batches still count.
-  private stopAi(): void {
-    if (!this.aiRun) return;
-    this.aiRun.stopped = true;
-    this.aiRun.controller.abort();
-  }
-
-  // Drops the run and whatever it would still report.
-  private cancelAi(): void {
-    this.aiRun?.controller.abort();
-    this.aiRun = null;
-    this.aiProgress = null;
+    this.focusSelector(this.pendingSuggestions().length ? '[data-parental-suggest]' : '[data-parental-group]');
   }
 
   private async clearCurrentExceptions(): Promise<void> {
@@ -1618,7 +1325,7 @@ export class ParentalControls {
           this.groupsLoading
             ? [html`<div class="parental-empty">${t('common.loading')}</div>`]
             : this.groups.length
-              ? [this.suggestionRow(), this.aiRow(), this.virtualRows('group', this.groups, (group, index, top) => {
+              ? [this.suggestionRow(), this.virtualRows('group', this.groups, (group, index, top) => {
                 const locked = this.isGroupLocked(group);
                 const mixed = mixedGroups.has(group.key);
                 return html`
@@ -1724,23 +1431,9 @@ export class ParentalControls {
       </button>`;
   }
 
-  private aiRow(): Safe {
-    if (!this.aiAvailable()) return html``;
-    const progress = this.aiProgress;
-    return html`
-      <button class="parental-row parental-ai-row ${progress ? 'is-busy' : ''}" data-focusable
-              data-key="parental-ai" data-parental-ai>
-        <span><span class="ai-icon">${raw(AI_ICON)}</span>${progress
-          ? t('parental.findingWithAi', { done: progress.done, total: progress.total || 1 })
-          : t('parental.findWithAi')}</span>
-        ${progress ? html`<small class="parental-ai-stop"><span class="edit-key key-ok">OK</span>${
-          t('parental.aiStop')}</small>` : ''}
-      </button>`;
-  }
-
-  // Action rows above the virtualized groups: the suggestion review, then Find with AI.
+  // Action row above the virtualized groups: the suggestion review.
   private leadingRows(): number {
-    return (this.pendingSuggestions().length ? 1 : 0) + (this.aiAvailable() ? 1 : 0);
+    return this.pendingSuggestions().length ? 1 : 0;
   }
 
   private column(title: string, note: Safe, rows: Safe[], kind: string): Safe {
@@ -1794,18 +1487,8 @@ export class ParentalControls {
   private moveInList(delta: number): boolean {
     const data = this.nav.focused?.dataset;
     if (!data) return false;
-    if (data.parentalSuggest !== undefined || data.parentalAi !== undefined) {
-      const ai = this.container.querySelector<HTMLElement>('[data-parental-ai]');
-      if (delta < 0) {
-        const suggest = this.container.querySelector<HTMLElement>('[data-parental-suggest]');
-        if (data.parentalAi === undefined || !suggest) return false;
-        this.nav.focus(suggest);
-        return true;
-      }
-      if (data.parentalSuggest !== undefined && ai) {
-        this.nav.focus(ai);
-        return true;
-      }
+    if (data.parentalSuggest !== undefined) {
+      if (delta < 0) return false;
       if (!this.groups.length) return false;
       this.focusRow('group', 0);
       return true;
@@ -1821,8 +1504,7 @@ export class ParentalControls {
     if (kind === 'group' && index < 0 && this.leadingRows()) {
       this.groupVirtualizer.setScrollOffset(0);
       this.render();
-      const lead = this.container.querySelector<HTMLElement>('[data-parental-ai]')
-        ?? this.container.querySelector<HTMLElement>('[data-parental-suggest]');
+      const lead = this.container.querySelector<HTMLElement>('[data-parental-suggest]');
       if (lead) this.nav.focus(lead);
       return true;
     }

@@ -95,7 +95,7 @@ describe('phone page setup', () => {
         // The TV is busy after the first read; the page relabels without it.
         if (stateReads > 1) return new Promise(() => {});
         return Promise.resolve(response({
-          playlists: [], xtreamAccounts: [], uploadedPlaylists: [], manualEpgSources: [],
+          playlists: [], manualEpgSources: [],
         }));
       }
       return Promise.resolve(response({ error: 'unexpected request' }, 500));
@@ -128,7 +128,7 @@ describe('phone page setup', () => {
         // After the initial read the TV is busy and doesn't answer.
         if (stateReads > 1) return Promise.resolve(response({ error: 'busy' }, 503));
         return Promise.resolve(response({
-          playlists: [], xtreamAccounts: [], uploadedPlaylists: [], manualEpgSources: [],
+          playlists: [], manualEpgSources: [],
         }));
       }
       if (url === '/setup-actions?token=abc123' && options?.method === 'POST') return Promise.resolve(response({ id: 7 }, 201));
@@ -159,7 +159,7 @@ describe('phone page setup', () => {
   it('relabels save status and toast feedback when the language changes', async () => {
     const fetchMock = vi.fn((url: string, options?: { method?: string }) => {
       if (url.indexOf('/setup-state?token=abc123') === 0) {
-        return Promise.resolve(response({ playlists: [], xtreamAccounts: [], uploadedPlaylists: [], manualEpgSources: [] }));
+        return Promise.resolve(response({ playlists: [], manualEpgSources: [] }));
       }
       if (url === '/setup-actions?token=abc123' && options?.method === 'POST') return Promise.resolve(response({ id: 3 }, 201));
       if (url === '/setup-actions/3?token=abc123') return Promise.resolve(response({ id: 3, pending: false }));
@@ -215,7 +215,6 @@ describe('phone page setup', () => {
       if (url === '/setup-state?token=paired-token') {
         return Promise.resolve(response({
           playlists: [],
-          xtreamAccounts: [],
           manualEpgSources: [],
         }));
       }
@@ -255,7 +254,6 @@ describe('phone page setup', () => {
       if (url === '/setup-state?token=abc123') {
         return Promise.resolve(response({
           playlists: [],
-          xtreamAccounts: [],
           manualEpgSources: [],
         }));
       }
@@ -309,8 +307,6 @@ describe('phone page setup', () => {
       if (url === '/setup-state?token=abc123') {
         return Promise.resolve(response({
           playlists: removed ? [] : [{ id: 'p1', name: 'Alpha', url: 'http://host/a.m3u' }],
-          xtreamAccounts: [{ id: 'x1', name: 'host', serverUrl: 'http://host', username: 'u1' }],
-          uploadedPlaylists: [{ id: 'u1', uploadId: 'upload-1', enabled: true }],
           manualEpgSources: [{
             url: 'http://host/epg.xml',
             playlistIds: ['p1'],
@@ -369,7 +365,6 @@ describe('phone page setup', () => {
             { id: 'p1', name: 'Alpha', url: 'http://host/a.m3u' },
             { id: 'p2', name: 'Bravo', url: 'http://host/b.m3u' },
           ],
-          xtreamAccounts: [],
           manualEpgSources: [
             { url: 'http://host/a.xml', playlistIds: ['p1'] },
             { url: 'http://host/b.xml', playlistIds: [] },
@@ -426,7 +421,6 @@ describe('phone page setup', () => {
       if (url === '/setup-state?token=abc123') {
         return Promise.resolve(response({
           playlists: [{ id: 'p1', name: 'Alpha', url: 'http://host/a.m3u' }],
-          xtreamAccounts: [],
           manualEpgSources: [
             { url: 'http://host/a.xml', playlistIds: ['p1'] },
             { url: 'http://host/b.xml', playlistIds: [] },
@@ -474,7 +468,6 @@ describe('phone page setup', () => {
           stateRequests += 1;
           return Promise.resolve(response({
             playlists: [{ id: 'p1', name: 'Alpha', url: 'http://host/a.m3u' }],
-            xtreamAccounts: [],
             manualEpgSources: [{
               url: 'http://host/epg.xml',
               playlistIds: ['p1'],
@@ -532,7 +525,6 @@ describe('phone page setup', () => {
                 { id: 'p2', name: 'Bravo', url: 'http://host/b.m3u' },
                 { id: 'p3', name: 'Charlie', url: 'http://host/c.m3u' },
               ],
-            xtreamAccounts: [],
             manualEpgSources: [{
               url: 'http://host/epg.xml',
               playlistIds: ['p1'],
@@ -585,18 +577,6 @@ describe('phone page setup', () => {
             { id: 'p1', name: 'Alpha', url: 'http://host/a.m3u' },
             { id: 'p2', name: 'Bravo', url: 'http://host/b.m3u', enabled: false },
           ],
-          xtreamAccounts: [{
-            id: 'x1',
-            name: 'host',
-            serverUrl: 'http://host',
-            username: 'u1',
-            enabled: false,
-          }],
-          uploadedPlaylists: [{
-            id: 'u1',
-            uploadId: 'upload-1',
-            enabled: false,
-          }],
           manualEpgSources: [],
         }));
       }
@@ -639,7 +619,7 @@ describe('phone page setup', () => {
 });
 
 describe('phone page pairing memory', () => {
-  const emptyState = { playlists: [], xtreamAccounts: [], manualEpgSources: [] };
+  const emptyState = { playlists: [], manualEpgSources: [] };
 
   function open(url: string, fetchMock: (url: string) => Promise<unknown>, storedToken = ''): JSDOM {
     return new JSDOM(PAGE_HTML, {
@@ -695,7 +675,7 @@ describe('phone page pairing memory', () => {
 });
 
 describe('phone page pairing across tabs', () => {
-  const emptyState = { playlists: [], xtreamAccounts: [], manualEpgSources: [] };
+  const emptyState = { playlists: [], manualEpgSources: [] };
 
   function open(url: string, fetchMock: (url: string) => Promise<unknown>, storedToken: string): JSDOM {
     return new JSDOM(PAGE_HTML, {

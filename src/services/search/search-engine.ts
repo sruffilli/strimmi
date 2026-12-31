@@ -1,15 +1,11 @@
 import type { Channel, PlaylistEntry, Programme, SeriesItem, VodItem } from '../../types';
 import { PlaylistService } from '../playlist-service';
 import { EpgService } from '../epg-service';
-import { discardBrokenCatalog } from '../idb-cache';
 import { ChannelCustomizationService } from '../channel-customization';
 import { StorageService } from '../storage-service';
 import { persistSearchIndexes, takeDeclinedIndexes } from '../search-index-store';
-import { getSearchCatalogExpiresAt, onCatalogListRefreshed, WholeCatalogUnavailable } from '../xtream-catalog';
-import { sameCatalogConcealment } from '../../utils/catalog-concealment';
 import { CONFIG } from '../../config';
 import { createLogger } from '../../utils/logger';
-import { getLocale } from '../../i18n';
 import { onFrameOrTimeout, runInFrameSlices } from '../../utils/frame-slices';
 import {
   appWorkerGeneration,
@@ -17,19 +13,13 @@ import {
   runAppWorkerTask,
 } from '../../workers/app-worker-client';
 import {
-  isSeriesConcealed,
-  isVodConcealed,
   liveParentalRequest,
   ParentalControlService,
 } from '../parental-control';
 import type {
   SearchIndexCandidate,
   SearchCachedNames,
-  SearchCacheRecord,
-  SearchAiGenres,
-  SearchCatalogOp,
   SearchCatalogRecord,
-  SearchCatalogResponse,
   SearchChannelsOp,
   SearchChannelsResponse,
   SearchIndexChunk,
@@ -43,47 +33,13 @@ import type {
 } from '../../workers/tasks';
 import {
   cachedChannelsRequest,
-  cachedNamesRequest,
   channelDocument,
   ProgrammeRuns,
   sampleDocuments,
-  selectCatalogItems,
 } from './search-cache-source';
-import { askWindows } from '../ask-search/time-window';
-import {
-  askChannels,
-  collectPrograms,
-  interleave,
-  namesByCount,
-  narrowsPrograms,
-  programDocument,
-  programKey,
-  rankNames,
-  matchPrograms,
-  rankPrograms,
-  wantsType,
-  type AskFilter,
-  type AskType,
-} from '../ask-search/execute';
-import {
-  askMovies,
-  askSeries,
-  type AskCatalogCategories,
-} from '../ask-search/catalog-source';
-import { aiGenreTable, ProgramGenres, programGenreName } from '../program-genres';
 import type { LiveProtection } from '../../utils/live-protection';
-import { askCategoryIds } from '../ask-search/catalog-source';
-import {
-  CatalogUnavailable,
-  SearchCatalogSources,
-  type CatalogLoadResult,
-  type CatalogSourceLoad,
-  type CatalogSources,
-} from './search-catalog-sources';
 
 const log = createLogger('Search');
-// How often an AI search's filter runs again when the lists change under it.
-const ASK_LIST_ATTEMPTS = 3;
 
 export interface ProgramResult {
   channel: Channel;
@@ -225,15 +181,6 @@ export interface SearchSessionOptions {
 
 const SEARCH_OPTIONS: SearchSessionOptions = { pageFallback: true, parental: 'conceal' };
 
-// The AI genres the worker reads uncategorized programmes by, built once per version.
-let aiGenres: { version: string; table: Array<[number, number, string]> | null } | null = null;
-
-function currentAiGenres(): { version: string; table: Array<[number, number, string]> | null } {
-  const version = `${String(ProgramGenres.revision)}|${getLocale()}|${ProgramGenres.active ? 1 : 0}`;
-  if (!aiGenres || aiGenres.version !== version) aiGenres = { version, table: aiGenreTable() };
-  return aiGenres;
-}
-
 // Each catalog list of a session that indexes them apart.
 interface CatalogKinds {
   movies: 'pending' | 'ready' | 'lost';
@@ -290,28 +237,22 @@ interface HeldGuard {
   holds: () => boolean;
 }
 
-function recordList<T>(): T[] {
-  const list: T[] = [];
-  recordLists.add(list);
-  return list;
+function programDocument(result: ProgramResult): string[] {
+  return [
+    result.programme.title,
+    result.programme.category,
+    result.programme.description,
+    result.channel.name,
+    result.channel.group,
+  ];
 }
 
-// The items sent whole with an answer, in its ranked order.
-function deliveredAt(pairs: Array<[number, unknown]> | undefined, indices: number[]): unknown[] {
-  const byIndex = new Map(pairs ?? []);
-  const items: unknown[] = [];
-  for (const index of indices) if (byIndex.has(index)) items.push(byIndex.get(index));
-  return items;
+function sameLists(before: unknown[], after: unknown[]): boolean {
+  return before.every((list, index) => list === after[index]);
 }
 
 function isRecordList(list: unknown[]): boolean {
   return recordLists.has(list);
-}
-
-function sameCatalogRecord(left: SearchCatalogRecord | null, right: SearchCatalogRecord): boolean {
-  return !!left && left.record.store === right.record.store && left.record.key === right.record.key
-    && left.record.timestamp === right.record.timestamp
-    && sameCatalogConcealment(left.concealment, right.concealment);
 }
 
 // Record items the worker sent this epoch, by catalog index.
@@ -327,21 +268,6 @@ function deliveredItems(epoch: number): DeliveredItems {
 
 type RecordFallback = Array<{ name: string }> | 'synced' | 'replaced' | null;
 
-function sameCacheRef(left: SearchCacheRecord, right: SearchCacheRecord): boolean {
-  return left.store === right.store && left.key === right.key && left.timestamp === right.timestamp;
-}
-
-function sameCatalogSource(left: SearchCachedNames | null, right: SearchCachedNames | null): boolean {
-  if (!left || !right || left.record.key !== right.record.key
-    || left.record.timestamp !== right.record.timestamp || left.length !== right.length) return false;
-  if (!left.selection || !right.selection) return left.selection === right.selection;
-  if (left.selection.length !== right.selection.length) return false;
-  for (let i = 0; i < left.selection.length; i++) {
-    if (left.selection[i] !== right.selection[i]) return false;
-  }
-  return true;
-}
-
 // One search's index over Channels / Programs / Movies / Series: the
 // channels, guide, and an account's whole catalogs indexed in the app worker
 // and the queries against them.
@@ -351,8 +277,6 @@ export class SearchSession {
   private allVod: VodItem[] = [];
   private allSeries: SeriesItem[] = [];
   private programIndex: ProgramResult[] = [];
-  // AI search can reuse the current page index's lists by guide channel ID.
-  private pageGuideLists: Map<string, Programme[]> | null = null;
   private programRuns = new ProgrammeRuns();
   // Programmes the worker matched to the channels itself; the page then holds
   // no program index and builds a result only when it is shown.
@@ -376,8 +300,6 @@ export class SearchSession {
   // The catalog records the worker holds for allVod / allSeries in record mode.
   private vodRecord: SearchCatalogRecord | null = null;
   private seriesRecord: SearchCatalogRecord | null = null;
-  // allVod / allSeries lists loaded on the page that miss categories.
-  private partialHeld = new WeakSet<object>();
   private delivered = deliveredItems(-1);
   // The worker generation that sent the delivered items.
   private deliveredWorker: number | null = null;
@@ -391,8 +313,6 @@ export class SearchSession {
   private catalogExpiresAt = 0;
   // The load that stands in for a catalog record the worker could not read.
   private recordFallback: AbortController | null = null;
-  // The session that already synced each record again after a failed read.
-  private readonly resynced = { movies: -1, series: -1 };
   // A second caller in the same session shares the first one's fallback.
   private readonly fallbacks: {
     movies?: { sessionId: number; result: Promise<RecordFallback> };
@@ -400,9 +320,6 @@ export class SearchSession {
   } = {};
   private loadingCatalog = false;
   private catalogKinds: CatalogKinds | null = null;
-  // Refreshes of each list that landed while a load indexed the copy they
-  // replaced, which are indexed after it.
-  private readonly catalogRefreshes = { movies: 0, series: 0 };
   // The session whose catalog refresh waits for its other sources to settle.
   private refreshOnSettle: number | null = null;
   // The guarded channels the page found for posted channels, by list and rules.
@@ -412,16 +329,6 @@ export class SearchSession {
   private guardSent: { key: string; done: Promise<boolean> } | null = null;
   // The rules last announced to each worker, by generation and epoch.
   private rulesSent = '';
-  // Settles once this session's channels and programs are indexed.
-  private catalogGate: Promise<unknown> = Promise.resolve();
-  // A catalog load a reopen shares waits for the newest session's gate.
-  private readonly awaitCatalogGate = async (): Promise<void> => {
-    let gate: Promise<unknown>;
-    do {
-      gate = this.catalogGate;
-      await gate;
-    } while (gate !== this.catalogGate);
-  };
   private completion: number | null = null;
   // A playlist load is running; refreshChannels() ends it once the load is done.
   private channelLoad = false;
@@ -481,20 +388,15 @@ export class SearchSession {
   } | null = null;
   // The session the worker indexed for this engine, until it is released.
   private workerHeld: { sessionId: number; generation: number | null } | null = null;
-  private askNameCache: { key: string; list: Channel[]; channels: Channel[]; genres: string[] } | null = null;
-  private readonly unsubscribe: () => void;
+  private readonly unsubscribe: () => void = () => undefined;
   private readonly unsubscribeRules: () => void;
   private disposed = false;
-
-  // The AI genres version the worker session holds, by session and worker.
-  private sentGenres = '';
 
   constructor(
     private readonly host: SearchSessionHost,
     private readonly owner: SearchOwner,
     private readonly options: SearchSessionOptions = SEARCH_OPTIONS,
   ) {
-    this.unsubscribe = onCatalogListRefreshed((key, changed) => this.onCatalogRefreshed(key, changed));
     this.unsubscribeRules = options.parental === 'protect'
       ? ParentalControlService.subscribe(() => this.announceRules())
       : () => undefined;
@@ -575,11 +477,7 @@ export class SearchSession {
     }
     const reuseWorkerIndex = this.canReuseWorkerIndex(account);
     if (!this.releaseWorker) this.releaseWorker = retainAppWorker();
-    if (SearchCatalogSources.loadingOther(this, account?.id)) this.abortCatalogLoad();
-    SearchCatalogSources.abortOtherAccounts(this, account?.id);
-    // A list of this account already in stays for this open to join the
-    // download that still lands the other.
-    if (this.loadedFor !== account?.id && !(account && SearchCatalogSources.loading(this, account.id))) {
+    if (this.loadedFor !== account?.id) {
       this.allVod = [];
       this.allSeries = [];
       this.vodCache = null;
@@ -642,43 +540,8 @@ export class SearchSession {
       this.indexLost(sessionId, 'error', 'channels', 'programmes');
     });
     this.catalogKinds = null;
-    if (account && !this.options.pageFallback) {
-      this.catalogGate = primary;
-      this.startCatalogByKind(sessionId, account, workerReset);
-    } else if (account) {
-      this.loadingCatalog = true;
-      this.catalogGate = primary;
-      // A list the page loads and posts holds the UI thread for seconds, so
-      // channels and programs get indexed, and answer, first. The worker
-      // loads and reads a catalog record off this thread meanwhile.
-      const ahead = typeof Worker === 'undefined' ? primary : Promise.resolve();
-      const seen = { ...this.catalogRefreshes };
-      const catalogIndexed = ahead.then(() => {
-        // A load starting once Search closed would land lists nothing drops.
-        if (sessionId !== this.workerSession || !this.active) return false;
-        // A session closed while it loads still caches the catalog, but posts
-        // nothing: that would start a worker nothing holds.
-        return this.loadCatalog(account).then(async (sources) => {
-          if (!await workerReset || sessionId !== this.workerSession || !this.active) return false;
-          if (!isRecordList(this.allVod) || !isRecordList(this.allSeries)) await primary;
-          if (sessionId !== this.workerSession || !this.active) return false;
-          return this.indexCatalog(sessionId, sources.movies, sources.series);
-        });
-      });
-      const settled = (indexed: boolean): void => {
-        if (sessionId !== this.workerSession) return;
-        this.loadingCatalog = false;
-        if (indexed) this.indexSettled(sessionId, 'catalog');
-        else this.indexLost(sessionId, this.active ? 'rejected' : 'closed', 'catalog');
-        if (this.active) this.host.catalogSettled();
-        this.refreshedMeanwhile(account, seen);
-      };
-      catalogIndexed.then(settled, () => {
-        if (sessionId !== this.workerSession) return;
-        this.loadingCatalog = false;
-        this.indexLost(sessionId, 'error', 'catalog');
-        if (this.active) this.host.catalogSettled();
-      });
+    if (account) {
+      this.indexLost(sessionId, 'error', 'catalog');
     }
     await primary;
   }
@@ -794,7 +657,6 @@ export class SearchSession {
     this.indexedGuideKey = null;
     this.workerPrograms = null;
     this.programIndex = [];
-    this.pageGuideLists = null;
     this.programRuns = new ProgrammeRuns();
     this.pageProgrammesFor = null;
     this.guardBuild = null;
@@ -897,9 +759,14 @@ export class SearchSession {
     return this.resultsOf(response, this.indexedVod, this.indexedSeries);
   }
 
-  // Catalogs the worker holds as records, which only it can rank.
-  private catalogRecords(): { movies: boolean; series: boolean } {
-    return { movies: isRecordList(this.allVod), series: isRecordList(this.allSeries) };
+  private unavailable(source: string, reason: string, error?: unknown): void {
+    log.warn(
+      'Search source unavailable in the worker',
+      `event=${this.owner}.search.unavailable`,
+      `source=${source}`,
+      `reason=${reason}`,
+      ...(error ? [error] : []),
+    );
   }
 
   // Programs or the catalog still land after the channels.
@@ -960,7 +827,6 @@ export class SearchSession {
     this.workerSession++;
     this.invalidateWorkerIndex();
     this.programIndex = [];
-    this.pageGuideLists = null;
     this.programRuns = new ProgrammeRuns();
     this.workerPrograms = null;
     this.pageProgrammesFor = null;
@@ -1021,135 +887,6 @@ export class SearchSession {
     this.recordFallback = null;
   }
 
-  // Load the whole catalogs once per account (cached in IndexedDB). A reopen
-  // shares the load in flight; only an account switch or a concealment change
-  // aborts it, so a stale load can't clobber the current account's catalog.
-  private loadCatalog(account: PlaylistEntry): Promise<CatalogSources> {
-    if (this.loadedFor === account.id && Date.now() < this.catalogExpiresAt) {
-      return Promise.resolve({ movies: true, series: true });
-    }
-    return SearchCatalogSources.load(this, account, (signal, land) => this.fetchCatalog(account, signal, land));
-  }
-
-  // `landed`: each list as soon as it is in, for a session that indexes
-  // the two apart.
-  private async fetchCatalog(
-    account: PlaylistEntry,
-    signal: AbortSignal,
-    landed?: (kind: 'movies' | 'series', ok: boolean) => void,
-  ): Promise<CatalogSources> {
-    const [vodLoad, seriesLoad] = SearchCatalogSources.downloadEach(
-      account, signal, this.awaitCatalogGate, this.options.pageFallback,
-    );
-    const stale = (): boolean => signal.aborted || this.account?.id !== account.id
-      || !SearchCatalogSources.current(this, signal);
-    const concealing = ParentalControlService.concealing;
-    const vodApplied = vodLoad.then((vod) => {
-      if (stale()) return vod;
-      this.applyVod(account, vod, concealing);
-      landed?.('movies', vod.ok);
-      return vod;
-    });
-    const seriesApplied = seriesLoad.then((series) => {
-      if (stale()) return series;
-      this.applySeries(account, series, concealing);
-      landed?.('series', series.ok);
-      return series;
-    });
-    const [vod, series] = await Promise.all([vodApplied, seriesApplied]);
-    if (stale()) return { movies: false, series: false };
-    if (vod.ok && series.ok) {
-      const expiresAt = await getSearchCatalogExpiresAt(account.id) ?? 0;
-      if (stale()) return { movies: false, series: false };
-      this.loadedFor = account.id;
-      this.catalogExpiresAt = expiresAt;
-      log.debug(
-        'catalog loaded',
-        vod.data.data?.length ?? 'record',
-        'movies,',
-        series.data.data?.length ?? 'record',
-        'series',
-      );
-    }
-    return { movies: vod.ok, series: series.ok };
-  }
-
-  private applyVod(
-    account: PlaylistEntry,
-    vod: CatalogLoadResult<CatalogSourceLoad<VodItem>>,
-    concealing: boolean,
-  ): void {
-    if (vod.ok && vod.data.record) {
-      const record = this.catalogRecord(vod.data.record, 'vod', account.id);
-      if (!sameCatalogRecord(this.vodRecord, record)) this.allVod = recordList();
-      this.vodRecord = record;
-      this.vodCache = null;
-    } else if (vod.ok && vod.data.data) {
-      const visible = selectCatalogItems(vod.data.data, concealing, isVodConcealed);
-      const cache = cachedNamesRequest(vod.data.data, visible.items, visible.selection);
-      if (!sameCatalogSource(this.vodCache, cache)) this.allVod = visible.items;
-      if (SearchCatalogSources.partial(vod.data.data)) this.partialHeld.add(this.allVod);
-      this.vodRecord = null;
-      this.vodCache = cache;
-    } else if (!vod.ok) {
-      this.catalogFailed('movies', vod.error);
-    }
-  }
-
-  private applySeries(
-    account: PlaylistEntry,
-    series: CatalogLoadResult<CatalogSourceLoad<SeriesItem>>,
-    concealing: boolean,
-  ): void {
-    if (series.ok && series.data.record) {
-      const record = this.catalogRecord(series.data.record, 'series', account.id);
-      if (!sameCatalogRecord(this.seriesRecord, record)) this.allSeries = recordList();
-      this.seriesRecord = record;
-      this.seriesCache = null;
-    } else if (series.ok && series.data.data) {
-      const visible = selectCatalogItems(series.data.data, concealing, isSeriesConcealed);
-      const cache = cachedNamesRequest(series.data.data, visible.items, visible.selection);
-      if (!sameCatalogSource(this.seriesCache, cache)) this.allSeries = visible.items;
-      if (SearchCatalogSources.partial(series.data.data)) this.partialHeld.add(this.allSeries);
-      this.seriesRecord = null;
-      this.seriesCache = cache;
-    } else if (!series.ok) {
-      this.catalogFailed('series', series.error);
-    }
-  }
-
-  // The phone remote's session indexes each list as it lands, so a movie
-  // list that fails, or lands late, holds up no series answer.
-  private startCatalogByKind(sessionId: number, account: PlaylistEntry, workerReset: Promise<boolean>): void {
-    this.loadingCatalog = true;
-    const kinds: CatalogKinds = { movies: 'pending', series: 'pending' };
-    this.catalogKinds = kinds;
-    const seen = { ...this.catalogRefreshes };
-    // A download already under way for the account tells of a list it landed at once.
-    const landed: Record<'movies' | 'series', Promise<boolean>> =
-      this.loadedFor === account.id && Date.now() < this.catalogExpiresAt
-        ? { movies: Promise.resolve(true), series: Promise.resolve(true) }
-        : SearchCatalogSources.loadEach(this, account, (signal, land) => this.fetchCatalog(account, signal, land));
-    const settle = (kind: 'movies' | 'series', indexed: boolean): void => {
-      if (sessionId !== this.workerSession || this.catalogKinds !== kinds) return;
-      kinds[kind] = indexed ? 'ready' : 'lost';
-      if (kinds.movies !== 'pending' && kinds.series !== 'pending') {
-        this.loadingCatalog = false;
-        // A list lost leaves the session to retry, while the other answers.
-        if (kinds.movies === 'ready' && kinds.series === 'ready') this.indexSettled(sessionId, 'catalog');
-        else this.indexLost(sessionId, this.active ? 'rejected' : 'closed', 'catalog');
-      }
-      if (this.active) this.host.catalogSettled();
-      if (kinds.movies !== 'pending' && kinds.series !== 'pending') this.refreshedMeanwhile(account, seen);
-    };
-    for (const kind of ['movies', 'series'] as const) {
-      landed[kind].then(async (ok) => {
-        if (!ok || !await workerReset || sessionId !== this.workerSession || !this.active) return false;
-        return this.indexCatalog(sessionId, kind === 'movies', kind === 'series');
-      }).then(indexed => settle(kind, indexed), () => settle(kind, false));
-    }
-  }
-
   /** Whether the session's own catalog list of `kind` answers; null when it indexes its lists together. */
   catalogKindReady(kind: 'movies' | 'series'): boolean | null {
     return this.catalogKinds ? this.catalogKinds[kind] === 'ready' : null;
@@ -1160,13 +897,6 @@ export class SearchSession {
     return this.catalogKinds?.[kind] === 'pending';
   }
 
-  // The phone remote's session ties each catalog to the rules it was filtered by.
-  private catalogRecord(record: SearchCacheRecord, kind: 'vod' | 'series', accountId: string): SearchCatalogRecord {
-    const catalog: SearchCatalogRecord = { record, concealment: this.catalogRules(kind, accountId) };
-    if (this.options.parental === 'protect') catalog.epoch = rulesEpoch();
-    return catalog;
-  }
-
   // The rules a request of the phone remote's session holds the worker to.
   private requestEpoch(): { rulesEpoch: string } | Record<string, never> {
     if (this.options.parental !== 'protect') return {};
@@ -1175,131 +905,12 @@ export class SearchSession {
     return { rulesEpoch: rulesEpoch() };
   }
 
-  // A catalog list a query may rank: for a session indexing its lists apart,
-  // each once it is in, whatever became of the channels.
-  private catalogServes(kind: 'movies' | 'series'): boolean {
-    const ready = this.catalogKindReady(kind);
-    if (ready === null) return this.workerServes('catalog');
-    return ready && this.active && this.heldByWorker() && this.workerHeld!.sessionId === this.workerSession;
-  }
-
-  private catalogRules(kind: 'vod' | 'series', accountId: string): SearchCatalogRecord['concealment'] {
-    return this.options.parental === 'protect'
-      ? ParentalControlService.catalogProtection(kind, accountId)
-      : ParentalControlService.catalogConcealment(kind, accountId);
-  }
-
-  private catalogFailed(resource: 'movies' | 'series', error: unknown): void {
-    if (!this.options.pageFallback) {
-      const reason = error instanceof CatalogUnavailable ? error.reason
-        : error instanceof WholeCatalogUnavailable ? 'whole_request_failed' : 'error';
-      this.unavailable(resource, reason, error);
-      return;
-    }
-    log.error(
-      `${resource === 'movies' ? 'Movie' : 'Series'} search catalog load failed`,
-      'event=xtream.search.load.failed',
-      `resource=${resource}`,
-      error,
-    );
-  }
-
-  // A source the session holds no index of and, without a page fallback, never will.
-  private unavailable(source: string, reason: string, error?: unknown): void {
-    log.warn(
-      'Search source unavailable in the worker',
-      `event=${this.owner}.search.unavailable`,
-      `source=${source}`,
-      `reason=${reason}`,
-      ...(error && !(error instanceof CatalogUnavailable) && !(error instanceof WholeCatalogUnavailable) ? [error] : []),
-    );
-  }
-
-  private abortCatalogLoad(running = false): void {
+  private abortCatalogLoad(_running = false): void {
     this.abortRecordFallback();
-    SearchCatalogSources.abort(this, running);
     this.loadingCatalog = false;
   }
 
-  // A stale catalog was served at once and has now been re-fetched: index the
-  // new copy for an open Search, or leave it for the next open.
-  private onCatalogRefreshed(key: string, changed = true): void {
-    const account = this.account;
-    if (!account) return;
-    const kind = key === `${account.id}|vod_all` ? 'movies' : key === `${account.id}|series_all` ? 'series' : null;
-    if (!kind) return;
-    if (this.loadedFor !== account.id) {
-      // A load still indexes the copy this replaced: it is indexed after it.
-      if (changed) this.catalogRefreshes[kind]++;
-      // Results kept from a catalog let go may show titles gone from this one.
-      if (changed) this.droppedIndex = null;
-      return;
-    }
-    if (!changed) {
-      void getSearchCatalogExpiresAt(account.id).then(expiresAt => {
-        if (this.account?.id === account.id && this.loadedFor === account.id) {
-          this.catalogExpiresAt = expiresAt ?? 0;
-        }
-      }).catch((error: unknown) => {
-        log.error('Search catalog refresh failed', 'event=search.worker.index.failed', 'scope=catalog', error);
-      });
-      return;
-    }
-    this.loadedFor = null;
-    this.catalogExpiresAt = 0;
-    this.abortCatalogLoad(true);
-    if (!this.active) return;
-    if (this.pendingSources) {
-      // The copy it replaced is still being indexed, or other sources still
-      // land: the settle indexes this one, in the same session.
-      if (this.pendingSources.catalog) this.catalogRefreshes[kind]++;
-      else this.refreshOnSettle = this.workerSession;
-      return;
-    }
-    this.refreshCatalogIndex(account);
-  }
-
-  // A list refreshed while a load indexed the copy it replaced is indexed now,
-  // or at the next open when the session still settles other sources.
-  private refreshedMeanwhile(account: PlaylistEntry, seen: { movies: number; series: number }): void {
-    const refreshes = this.catalogRefreshes;
-    if (refreshes.movies === seen.movies && refreshes.series === seen.series) return;
-    if (this.account?.id !== account.id) return;
-    this.loadedFor = null;
-    this.catalogExpiresAt = 0;
-    // The load may still be finishing: its lists are the ones replaced.
-    this.abortCatalogLoad(true);
-    if (!this.active || this.workerIndexLost) return;
-    if (!this.pendingSources) this.refreshCatalogIndex(account);
-    // Programmes still land: the settle that ends them indexes the refresh.
-    else this.refreshOnSettle = this.workerSession;
-  }
-
-  private refreshCatalogIndex(account: PlaylistEntry): void {
-    const sessionId = this.workerSession;
-    const seen = { ...this.catalogRefreshes };
-    const refreshed = async (indexed: boolean, reason = 'rejected'): Promise<void> => {
-      if (!this.active || sessionId !== this.workerSession || this.account?.id !== account.id) return;
-      if (!indexed) this.indexLost(sessionId, reason, 'catalog');
-      else if (this.workerIndexReady) this.markWorkerIndexReady(account);
-      await this.host.catalogRefreshed();
-    };
-    void this.loadCatalog(account).then(async (sources) => {
-      if (!this.active || sessionId !== this.workerSession || this.account?.id !== account.id) return;
-      if (this.workerIndexLost) {
-        // The rebuild re-reads the lists; a post of this copy could land after its own.
-        await this.host.catalogRefreshed();
-        return;
-      }
-      const movies = sources.movies && this.indexedVod !== this.allVod;
-      const series = sources.series && this.indexedSeries !== this.allSeries;
-      if (movies || series) await refreshed(await this.indexCatalog(sessionId, movies, series));
-      if (this.active && sessionId === this.workerSession) this.refreshedMeanwhile(account, seen);
-    }).catch(async (error: unknown) => {
-      log.error('Search catalog refresh failed', 'event=search.worker.index.failed', 'scope=catalog', error);
-      await refreshed(false, 'error');
-    });
-  }
+  private refreshCatalogIndex(_account: PlaylistEntry): void {}
 
   // null: a newer program index build took over and settles instead.
   private programIndexDone(sessionId: number, indexed: boolean | null): void {
@@ -1461,7 +1072,6 @@ export class SearchSession {
       // queries itself and names none of its runs.
       this.workerPrograms = null;
       this.programIndex = [];
-      this.pageGuideLists = null;
       this.programRuns = new ProgrammeRuns();
       this.indexedChannels = channels;
       this.indexedGuideRevision = guideRevision;
@@ -1481,7 +1091,6 @@ export class SearchSession {
     }
     this.workerPrograms = workerPrograms(channels, guideRevision, runs);
     this.programIndex = [];
-    this.pageGuideLists = null;
     this.programRuns = new ProgrammeRuns();
     this.indexedChannels = channels;
     this.indexedGuideRevision = guideRevision;
@@ -1558,7 +1167,6 @@ export class SearchSession {
     if (!collected) return false;
 
     this.programIndex = programs;
-    this.pageGuideLists = byGuideId;
     this.programRuns = runs;
     this.workerPrograms = null;
     this.indexedChannels = channels;
@@ -1706,64 +1314,8 @@ export class SearchSession {
     return result;
   }
 
-  private async fallBack(sessionId: number, source: 'movies' | 'series'): Promise<RecordFallback> {
-    const account = this.account;
-    if (!account || !this.active) return null;
-    const standIn = source === 'movies' ? this.allVod : this.allSeries;
-    const current = (): boolean => sessionId === this.workerSession
-      && (source === 'movies' ? this.allVod : this.allSeries) === standIn;
-    const concealing = ParentalControlService.concealing;
-    if (!this.recordFallback) this.recordFallback = new AbortController();
-    const signal = this.recordFallback.signal;
-    try {
-      if (this.resynced[source] !== sessionId) {
-        this.resynced[source] = sessionId;
-        // A list the worker kept without a cache write may be gone from it:
-        // the sync downloads it again rather than offer the same reference.
-        SearchCatalogSources.forgetHeld(source, account);
-        const record = await SearchCatalogSources.sync(
-          source, account, signal, this.options.pageFallback ? this.awaitCatalogGate : null,
-        );
-        if (!current()) return 'replaced';
-        const failed = source === 'movies' ? this.vodRecord : this.seriesRecord;
-        // The same reference would only fail the same way again.
-        if (record && !(failed && sameCacheRef(failed.record, record))) {
-          const kind = source === 'movies' ? 'vod' : 'series';
-          const catalog = this.catalogRecord(record, kind, account.id);
-          if (source === 'movies') this.vodRecord = catalog;
-          else this.seriesRecord = catalog;
-          return 'synced';
-        }
-      }
-      if (!this.options.pageFallback) {
-        this.unavailable(source, 'record_unreadable');
-        return null;
-      }
-      // A list landing on this thread waits for the channels and programs.
-      await this.awaitCatalogGate();
-      if (!current()) return 'replaced';
-      if (source === 'movies') {
-        const data = await SearchCatalogSources.loadMovies(account, signal);
-        if (!current()) return 'replaced';
-        // A list served once Search closed is not kept on this thread.
-        if (signal.aborted && !this.active) return null;
-        this.allVod = selectCatalogItems(data, concealing, isVodConcealed).items;
-        if (SearchCatalogSources.partial(data)) this.partialHeld.add(this.allVod);
-        this.vodRecord = null;
-        return this.allVod;
-      }
-      const data = await SearchCatalogSources.loadSeries(account, signal);
-      if (!current()) return 'replaced';
-      if (signal.aborted && !this.active) return null;
-      this.allSeries = selectCatalogItems(data, concealing, isSeriesConcealed).items;
-      if (SearchCatalogSources.partial(data)) this.partialHeld.add(this.allSeries);
-      this.seriesRecord = null;
-      return this.allSeries;
-    } catch (error) {
-      if (signal.aborted) return null;
-      log.error('Search catalog load failed', 'event=xtream.search.load.failed', `resource=${source}`, error);
-      return null;
-    }
+  private async fallBack(_sessionId: number, _source: 'movies' | 'series'): Promise<RecordFallback> {
+    return null;
   }
 
   // Stores the indexes the worker built for this session while it stays open:
@@ -1817,21 +1369,6 @@ export class SearchSession {
     const unresolved = response.unresolved;
     if (!unresolved?.length) return true;
     for (const entry of unresolved) {
-      if (entry.reason === 'record_missing' || entry.reason === 'record_invalid') {
-        const catalog = entry.source === 'movies' ? request.catalogMovies : request.catalogSeries;
-        if (catalog && (entry.source === 'movies' || entry.source === 'series')) {
-          // Cleanup queues behind cache writes; the documents need not wait for it.
-          const { key, timestamp } = catalog.record;
-          void discardBrokenCatalog(key, timestamp).catch((error: unknown) => {
-            log.warn(
-              'Broken catalog cleanup failed',
-              'event=search.worker.cache.discard.failed',
-              `source=${entry.source}`,
-              error,
-            );
-          });
-        }
-      }
       log.info(
         'Search index cache unavailable; posting documents',
         'event=search.worker.cache.fallback',
@@ -2363,27 +1900,6 @@ export class SearchSession {
     return response && !response.guardMissing ? response : null;
   }
 
-  // Runs a request that reads the AI genres, sending their entries once per
-  // worker session and whenever the worker lacks them.
-  private async withGenres<T extends { genresMissing?: true }>(
-    run: (genres: SearchAiGenres | null) => Promise<T | null>,
-    holds: () => boolean = () => true,
-  ): Promise<T | null> {
-    const genres = currentAiGenres();
-    const sent = `${String(this.workerSession)}|${String(appWorkerGeneration())}|${genres.version}`;
-    const request = (full: boolean): SearchAiGenres | null => {
-      if (!genres.table) return null;
-      return full ? { version: genres.version, entries: genres.table } : { version: genres.version };
-    };
-    // A worker that failed answers nothing; the caller falls back or reports it.
-    const attempt = (full: boolean): Promise<T | null> => (holds()
-      ? run(request(full)).catch(() => null) : Promise.resolve(null));
-    let response = await attempt(this.sentGenres !== sent);
-    if (response?.genresMissing) response = await attempt(true);
-    if (response && !response.genresMissing) this.sentGenres = sent;
-    return response;
-  }
-
   /**
    * Programmes the filter names, from the worker; null when it can't answer,
    * as before every source is indexed. `guarded`: protected channels' none.
@@ -2394,15 +1910,15 @@ export class SearchSession {
   ): Promise<ProgramResult[] | null> {
     const channels = this.workerList();
     if (!this.workerServes('programmes') || !channels) return null;
-    // The worker's times follow the guide, mappings, and shifts it indexed;
-    // the page finds each programme again only in that same guide.
     const view = guideView();
     const revision = EpgService.guideRevision;
     if (this.indexedGuideRevision !== revision || this.indexedGuideKey !== view) return null;
     const sessionId = this.workerSession;
-    const response = await this.withGuard(guarded, (guard, holds) => this.withGenres(aiGenres => runAppWorkerTask('search.programmes', {
-      ...request, owner: this.owner, sessionId, guard, aiGenres, ...this.requestEpoch(),
-    }), holds));
+    const response = await this.withGuard(guarded, (guard, holds) => (holds()
+      ? runAppWorkerTask('search.programmes', {
+        ...request, owner: this.owner, sessionId, guard, aiGenres: null, ...this.requestEpoch(),
+      }).catch(() => null)
+      : Promise.resolve(null)));
     if (!response || response.unavailable || response.genresMissing || sessionId !== this.workerSession
       || channels !== PlaylistService.channels || EpgService.guideRevision !== revision || guideView() !== view) {
       return null;
@@ -2420,10 +1936,8 @@ export class SearchSession {
   }
 
   /**
-   * The groups, guide genres, and names' language a viewer's channels give
-   * the AI; null when the worker can't say. `genresKnown` is false while the
-   * worker holds no guide. `excludeHidden`: channels hidden in the list but
-   * shown now name nothing either.
+   * The groups, guide genres, and names' language a viewer's channels give;
+   * null when the worker can't say.
    */
   async vocabulary(guarded: boolean, excludeHidden = false): Promise<{
     groups: string[];
@@ -2434,9 +1948,11 @@ export class SearchSession {
     if (!this.workerServes('channels')) return null;
     const sessionId = this.workerSession;
     const exclude = excludeHidden ? this.hiddenChannels() : null;
-    const response = await this.withGuard(guarded, (guard, holds) => this.withGenres(aiGenres => runAppWorkerTask('search.vocabulary', {
-      owner: this.owner, sessionId, guard, aiGenres, ...(exclude ? { exclude } : {}), ...this.requestEpoch(),
-    }), holds));
+    const response = await this.withGuard(guarded, (guard, holds) => (holds()
+      ? runAppWorkerTask('search.vocabulary', {
+        owner: this.owner, sessionId, guard, aiGenres: null, ...(exclude ? { exclude } : {}), ...this.requestEpoch(),
+      }).catch(() => null)
+      : Promise.resolve(null)));
     if (!response || response.unavailable || response.genresMissing || sessionId !== this.workerSession) return null;
     const genresKnown = !response.genresUnknown && this.workerServes('programmes');
     return { groups: response.groups, genres: genresKnown ? response.genres : [], script: response.script, genresKnown };
@@ -2475,40 +1991,8 @@ export class SearchSession {
   }
 
   /**
-   * A question about the catalog the worker holds as records; null when it
-   * holds neither list asked for. `missing` names a list it can't answer for,
-   * while the other still does.
-   */
-  async catalogOp(op: SearchCatalogOp, movies: boolean, series: boolean): Promise<SearchCatalogResponse | null> {
-    if (!this.account) return null;
-    const records = this.catalogRecords();
-    const askMovies = movies && records.movies && this.catalogServes('movies');
-    const askSeries = series && records.series && this.catalogServes('series');
-    if (!askMovies && !askSeries) return null;
-    const sessionId = this.workerSession;
-    const response = await runAppWorkerTask('search.catalog', {
-      owner: this.owner, sessionId, movies: askMovies, series: askSeries, op, ...this.requestEpoch(),
-    }).catch(() => null);
-    if (!response || sessionId !== this.workerSession) return null;
-    const missing = {
-      movies: movies && (!askMovies || !!response.missing?.movies),
-      series: series && (!askSeries || !!response.missing?.series),
-    };
-    if ((!movies || missing.movies) && (!series || missing.series)) return null;
-    const answer: SearchCatalogResponse = { movies: response.movies, series: response.series, counts: response.counts };
-    if (response.incomplete) answer.incomplete = response.incomplete;
-    if (response.matched) answer.matched = response.matched;
-    if (missing.movies || missing.series) {
-      answer.unavailable = true;
-      answer.missing = missing;
-    }
-    return answer;
-  }
-
-  /**
-   * One query of the worker's index with every item it ranks sent whole, for
-   * a session that keeps no items between answers; null when it can't answer.
-   * `includeCatalog` asks for the catalog's titles alone.
+   * One query of the worker's index with every item it ranks sent whole;
+   * null when it can't answer.
    */
   async queryOnce(request: {
     query: string;
@@ -2516,12 +2000,11 @@ export class SearchSession {
     includeCatalog: boolean;
     includeProgrammes: boolean;
     strict?: boolean;
-    // The built-in synonyms and spellings join, as for a settled TV query.
     settled?: boolean;
     fuzzyFill?: number;
     guarded: boolean;
   }): Promise<ResultLists | null> {
-    if (request.includeCatalog) return this.titlesOnce(request);
+    if (request.includeCatalog) return null;
     const channels = this.workerList();
     if (!this.workerServes('channels') || !channels) return null;
     const sessionId = this.workerSession;
@@ -2546,272 +2029,6 @@ export class SearchSession {
       series: [],
     };
   }
-
-  // The catalog's titles alone, which need no channel index nor guard: the
-  // worker holds each list to the rules epoch it was filtered by.
-  private async titlesOnce(request: { query: string; limit: number; strict?: boolean; settled?: boolean; fuzzyFill?: number }): Promise<ResultLists | null> {
-    const serves = { movies: this.catalogServes('movies'), series: this.catalogServes('series') };
-    if (!this.account || (!serves.movies && !serves.series)) return null;
-    const sessionId = this.workerSession;
-    const response = await runAppWorkerTask('search.query', {
-      owner: this.owner,
-      sessionId,
-      query: request.query,
-      limit: request.limit,
-      includeCatalog: true,
-      catalogOnly: true,
-      includeProgrammes: false,
-      ...this.requestEpoch(),
-      ...(request.strict ? { strict: true } : {}),
-      ...(request.settled ? { settled: true } : {}),
-      ...(request.fuzzyFill !== undefined ? { fuzzyFill: request.fuzzyFill } : {}),
-    }).catch(() => null);
-    if (!response || sessionId !== this.workerSession) return null;
-    return {
-      channels: [],
-      programs: [],
-      movies: serves.movies ? deliveredAt(response.items?.movies, response.movies.indices) as VodItem[] : [],
-      series: serves.series ? deliveredAt(response.items?.series, response.series.indices) as SeriesItem[] : [],
-    };
-  }
-
-  // Channels whose groups and guide may be named to the AI, never hidden or
-  // locked ones whether or not they show right now, and their guide genres by
-  // how many programs carry them. Kept while the channels, the guide, and the
-  // rules stay; the genres take a walk over the guide, a channel at a time.
-  async askNames(current: () => boolean): Promise<{ groups: string[]; genres: string[] } | null> {
-    const worker = await this.vocabulary(true, true).catch(() => null);
-    if (!current()) return null;
-    if (worker && worker.genresKnown) return { groups: worker.groups, genres: worker.genres };
-    const names = await this.pageAskNames(current);
-    return names && { groups: namesByCount(names.channels.map(channel => channel.group)), genres: names.genres };
-  }
-
-  // askNames on the page, for an index the worker lost or holds only in part.
-  private async pageAskNames(current: () => boolean): Promise<{ channels: Channel[]; genres: string[] } | null> {
-    const key = [
-      EpgService.guideRevision,
-      EpgService.mappingRevision,
-      ProgramGenres.revision,
-      // The AI genres are named in the UI language.
-      getLocale(),
-      ParentalControlService.rulesRevision,
-      ParentalControlService.enabled ? 1 : 0,
-      // A source locked again changes no rule, only the approved list.
-      ParentalControlService.approvedSources.join(','),
-      StorageService.getShowHiddenChannels() ? 1 : 0,
-    ].join('|');
-    const cached = this.askNameCache;
-    if (cached && cached.key === key && cached.list === PlaylistService.channels) return cached;
-    const list = PlaylistService.channels;
-    let channels = PlaylistService.getEpgEligibleChannels();
-    if (ParentalControlService.enabled) {
-      channels = channels.filter(channel => !ParentalControlService.protects(liveParentalRequest(channel)));
-    }
-    const categories: string[] = [];
-    const listed = new Set<string>();
-    let index = 0;
-    const done = await runInFrameSlices(() => {
-      if (index >= channels.length) return true;
-      const id = EpgService.findChannelId(channels[index++]);
-      if (!id || listed.has(id)) return false;
-      listed.add(id);
-      for (const programme of EpgService.getUnshiftedProgrammes(id)?.programmes ?? []) {
-        const genre = programGenreName(programme);
-        if (genre) categories.push(genre);
-      }
-      return false;
-    }, { shouldContinue: current });
-    if (!done) return null;
-    const names = { key, list, channels, genres: namesByCount(categories) };
-    this.askNameCache = names;
-    return names;
-  }
-
-  // The results a filter names, from the lists Search holds once they stop
-  // changing under it; null once `current` says they are no longer wanted.
-  async askResults(
-    filter: AskFilter,
-    account: PlaylistEntry | null,
-    catalog: AskCatalogCategories | null,
-    sessionId: number,
-    signal: AbortSignal,
-    current: () => boolean,
-  ): Promise<ResultLists | null> {
-    for (let attempt = 0; attempt < ASK_LIST_ATTEMPTS; attempt++) {
-      const lists = this.indexedLists();
-      const results = await this.askResultsOnce(filter, account, catalog, sessionId, signal, current);
-      if (!results || sameLists(lists, this.indexedLists())) return results;
-    }
-    throw new Error('Search lists kept changing');
-  }
-
-  private async askResultsOnce(
-    filter: AskFilter,
-    account: PlaylistEntry | null,
-    catalog: AskCatalogCategories | null,
-    sessionId: number,
-    signal: AbortSignal,
-    current: () => boolean,
-  ): Promise<ResultLists | null> {
-    const now = Date.now();
-    const limit = CONFIG.SEARCH.RESULTS;
-    const windows = askWindows(filter.time, filter.fromHour, filter.toHour, now);
-    const timed = !!windows;
-    const wants = (type: AskType): boolean => wantsType(filter, type, timed);
-    const channelList = PlaylistService.channels;
-    let channels: Channel[] | null = [];
-    if (wants('channel')) {
-      const named = filter.groups.length
-        ? await this.channelsOp({ kind: 'groups', groups: filter.groups, keywords: filter.keywords, limit }, false)
-        : null;
-      if (!current()) return null;
-      channels = named?.lists
-        ? named.lists[0].map(index => this.channelAt(index)).filter((channel): channel is Channel => !!channel)
-        : askChannels(channelList, filter, limit);
-    }
-    let programs: ProgramResult[] | null = [];
-    if (wants('program')) {
-      programs = null;
-      const worker = narrowsPrograms(filter, windows)
-        ? await this.programmes({
-          windows,
-          keywords: filter.keywords,
-          groups: filter.groups,
-          genres: filter.genres,
-          limit,
-          now,
-        }, false)
-        : null;
-      if (!current()) return null;
-      if (worker) {
-        programs = worker;
-      } else if (narrowsPrograms(filter, windows)) {
-        // A compact guide decodes a fresh list on each scan; reuse the index's
-        // lists only for the same published guide, mappings and shifts.
-        const held = this.indexedGuideKey === guideView() ? this.pageGuideLists : null;
-        const collector = collectPrograms({
-          channels: channelList,
-          guideId: channel => EpgService.findChannelId(channel),
-          programmes: id => (held && held === this.pageGuideLists && this.indexedGuideRevision === EpgService.guideRevision
-            ? held.get(id) : null) ?? EpgService.scanProgrammes(id),
-          genre: programGenreName,
-        }, filter, windows);
-        if (!await runInFrameSlices(collector.step, { shouldContinue: current })) return null;
-        const matcher = matchPrograms(collector.candidates, filter.keywords);
-        if (!await runInFrameSlices(matcher.step, { shouldContinue: current })) return null;
-        programs = rankPrograms(collector.candidates, matcher.matched, filter, now, limit);
-      }
-    }
-    const named = !!account && !!catalog && filter.categories.length > 0;
-    const held = !!account && this.loadedFor === account.id;
-    // A catalog the worker holds as records names its titles there, as Search
-    // ranks them; only a list it can't answer for loads on the page.
-    const records = named && held && catalog ? await this.catalogOp({
-      kind: 'categories',
-      movies: askCategoryIds(catalog.movies, filter.categories),
-      series: askCategoryIds(catalog.series, filter.categories),
-      keywords: filter.keywords,
-      limit,
-      order: 'list',
-    }, wants('movie'), wants('series')) : null;
-    if (!current()) return null;
-    // A list missing categories may lack the named ones: the TV loads just those.
-    const partial = (kind: 'movies' | 'series'): boolean => this.options.pageFallback && !!records?.incomplete?.[kind];
-    const fromWorker = {
-      movies: !!records && !records.missing?.movies && !partial('movies'),
-      series: !!records && !records.missing?.series && !partial('series'),
-    };
-    // As for the worker's, a page list missing categories loads just the named ones.
-    const heldList = <T>(list: T[]): T[] | null =>
-      (held && !isRecordList(list) && !this.partialHeld.has(list) ? list : null);
-    const [movies, series] = await Promise.all([
-      named && wants('movie') && account && catalog
-        ? (fromWorker.movies ? Promise.resolve(records!.movies[0] ?? []) : askMovies(account, catalog, filter.categories,
-          heldList(this.allVod), signal))
-        : Promise.resolve(null),
-      named && wants('series') && account && catalog
-        ? (fromWorker.series ? Promise.resolve(records!.series[0] ?? []) : askSeries(account, catalog, filter.categories,
-          heldList(this.allSeries), signal))
-        : Promise.resolve(null),
-    ]);
-    const results: ResultLists = {
-      channels: channels ?? [],
-      programs: programs ?? [],
-      movies: movies ? (fromWorker.movies ? movies : rankNames(movies, filter.keywords, true, limit)) : [],
-      series: series ? (fromWorker.series ? series : rankNames(series, filter.keywords, true, limit)) : [],
-    };
-    // Kinds no name or time narrows are searched by the keywords alone.
-    const byKeyword = {
-      channels: channels === null,
-      programs: programs === null,
-      movies: wants('movie') && !!account && !movies,
-      series: wants('series') && !!account && !series,
-    };
-    if (filter.keywords.length && (byKeyword.channels || byKeyword.programs || byKeyword.movies || byKeyword.series)) {
-      const found = await this.keywordResults(filter.keywords, sessionId, current);
-      if (!found) return null;
-      if (byKeyword.channels) results.channels = found.channels;
-      if (byKeyword.programs) results.programs = found.programs;
-      if (byKeyword.movies) results.movies = found.movies;
-      if (byKeyword.series) results.series = found.series;
-    }
-    return results;
-  }
-
-  // Each keyword through today's search, merged so every keyword shows; null
-  // when the session moved on.
-  private async keywordResults(
-    keywords: string[],
-    sessionId: number,
-    current: () => boolean,
-  ): Promise<ResultLists | null> {
-    const repost = this.channelRepost;
-    if (repost && repost.sessionId === sessionId) await repost.done;
-    const lists: ResultLists[] = [];
-    for (const keyword of keywords) {
-      if (sessionId !== this.workerSession || !this.active || !current()) return null;
-      let response: SearchQueryResponse | null = null;
-      if (!this.workerIndexLost) {
-        try {
-          const pending = runAppWorkerTask('search.query', this.queryRequest({
-            owner: this.owner,
-            sessionId,
-            query: keyword,
-            limit: CONFIG.SEARCH.RESULTS,
-            includeCatalog: !!this.account && !this.pendingSources?.catalog && !this.lostSources?.catalog,
-            includeProgrammes: !this.pendingSources?.programmes && !this.lostSources?.programmes,
-            strict: true,
-          }));
-          const worker = appWorkerGeneration();
-          response = await pending;
-          this.keepDelivered(response, worker);
-        } catch {
-          response = null;
-        }
-      }
-      if (!current() || sessionId !== this.workerSession) return null;
-      if (!response && !this.recoveryRetryPending(sessionId)) {
-        response = await this.recoverWorkerQuery(sessionId, keyword, 'keyword');
-      }
-      if (!current() || sessionId !== this.workerSession) return null;
-      if (!response) throw new Error('Search worker unavailable');
-      lists.push(this.workerResults(response));
-    }
-    const limit = CONFIG.SEARCH.RESULTS;
-    return {
-      channels: interleave(lists.map(list => list.channels), limit),
-      // Each answer builds its own program results, so a program two keywords
-      // find arrives twice as different objects.
-      programs: interleave(lists.map(list => list.programs), limit, programKey),
-      movies: interleave(lists.map(list => list.movies), limit),
-      series: interleave(lists.map(list => list.series), limit),
-    };
-  }
-}
-
-function sameLists(before: unknown[], after: unknown[]): boolean {
-  return before.every((list, index) => list === after[index]);
 }
 
 function itemsAt<T>(items: T[], indices: number[]): T[] {

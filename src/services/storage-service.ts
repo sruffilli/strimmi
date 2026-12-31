@@ -1,12 +1,7 @@
 import { CONFIG } from '../config';
-import { DEFAULT_THEME, DEFAULT_OVERLAY, DEFAULT_TEXT_SIZE, isValidTextSize, isValidTheme, type OverlayStyle, type TextSize } from '../config/themes';
-import { MAX_CUSTOM_THEMES, sanitizeCustomThemes, type CustomTheme } from '../config/custom-theme';
+import { DEFAULT_THEME, DEFAULT_OVERLAY, DEFAULT_TEXT_SIZE, isValidTextSize, type OverlayStyle, type TextSize } from '../config/themes';
 import { isSameCatchupProgramme, type CatchupProgramme } from '../utils/catchup-progress';
 import type { AudioPref, CatalogMark, CatalogMarkKind, CatchupProgressEntry, ChannelResumeEntry, ChannelCustomization, ChannelCycleMode, GuideLayout, HeaderPlayback, LastChannel, ManualEpgSource, ParentalControlConfig, ParentalPinThrottle, PlaylistEntry, RecentlyWatchedLiveEntry, Reminder, ResumeEntry, ResumeKind, SubtitlePref, TzMode, VodQueueItem, WatchlistEntry, WatchlistKind, XtreamLiveCategorySnapshot } from '../types';
-import type { OnlineSubtitleConfig, PickedOnlineSub } from './subtitle-search/types';
-import type { LlmConfig } from './llm/types';
-import { normalizeLlmConfig } from './llm/config';
-import { isCatalogSort, isCatalogSortDirection, type CatalogSortPreference } from '../utils/catalog-sort';
 import { normalizeXtreamBaseUrl } from '../utils/xtream-url';
 import { createLogger } from '../utils/logger';
 import { isLocalePreference, type LocalePreference } from '../i18n';
@@ -68,7 +63,6 @@ export interface UserDataState {
   resume: Record<string, ResumeEntry>;
   watchlist: Record<string, WatchlistEntry>;
   marks: Record<string, CatalogMark>;
-  onlineSubPicks: Record<string, PickedOnlineSub>;
   catchupProgress: Record<string, StoredCatchup>;
   channelResume: Record<string, ChannelResumeEntry>;
   recentlyWatchedLive: RecentlyWatchedLiveEntry[];
@@ -311,10 +305,6 @@ function trimChannelResume(all: Record<string, ChannelResumeEntry>, keepKey?: st
   return removed;
 }
 
-function pickedSubKey(accountId: string, kind: ResumeKind, itemId: string): string {
-  return `pick:${accountId}|${kind}|${itemId}`;
-}
-
 function customizationRecords(data: ChannelCustomization): UserDataRecord[] {
   const records: UserDataRecord[] = [
     record('custom:meta', {
@@ -382,8 +372,7 @@ function allUserRecords(data: UserDataState): Parameters<typeof replaceAllUserDa
     ],
     'recently-watched': data.recentlyWatchedLive.map(entry =>
       record(`live:${entry.channelKey}`, entry, { updatedAt: entry.updatedAt })),
-    'online-sub-picks': Object.keys(data.onlineSubPicks)
-      .map(key => record(`pick:${key}`, data.onlineSubPicks[key])),
+    'online-sub-picks': [],
     'parental-control': data.parentalControl
       ? [record('config', data.parentalControl)]
       : [],
@@ -485,13 +474,6 @@ function fallbackRecords(key: string, value: unknown): {
           });
         }),
       };
-    case 'online_sub_picks': {
-      const entries = value as Record<string, PickedOnlineSub>;
-      return {
-        store: 'online-sub-picks',
-        records: Object.keys(entries).map(item => record(`pick:${item}`, entries[item])),
-      };
-    }
     case 'catchup_progress': {
       const entries = value as Record<string, StoredCatchup>;
       return {
@@ -542,8 +524,6 @@ async function loadUserDataState(): Promise<UserDataState> {
     UserDataRecord<ResumeEntry | StoredCatchup | ChannelResumeEntry | VodQueueItem[]>[];
   const recentlyWatched = records['recently-watched'] as
     UserDataRecord<RecentlyWatchedLiveEntry>[];
-  const onlineSubPicks = records['online-sub-picks'] as
-    UserDataRecord<PickedOnlineSub>[];
   const parentalControl = records['parental-control'] as
     UserDataRecord<ParentalControlConfig>[];
 
@@ -559,7 +539,6 @@ async function loadUserDataState(): Promise<UserDataState> {
     resume: {},
     watchlist: {},
     marks: {},
-    onlineSubPicks: {},
     catchupProgress: {},
     channelResume: {},
     recentlyWatchedLive: recentlyWatched.map(item => item.value),
@@ -628,9 +607,6 @@ async function loadUserDataState(): Promise<UserDataState> {
     if (entry.episodeQueue) continue;
     queuedApart.add(resumeKey(entry));
     if (queues[key]) entry.episodeQueue = queues[key];
-  }
-  for (const item of onlineSubPicks) {
-    data.onlineSubPicks[item.key.slice(5)] = item.value;
   }
   return data;
 }
@@ -744,7 +720,6 @@ async function initUserData(): Promise<void> {
     ['quality_picks', {}],
     ['resume', {}],
     ['watchlist', {}],
-    ['online_sub_picks', {}],
     ['catchup_progress', {}],
     ['recently_watched_live', []],
     ['catalog_marks', {}],
@@ -1139,20 +1114,6 @@ export const StorageService = {
     return this.getXtreamCatalogRefreshIntervalHours() * HOUR_MS;
   },
 
-  getCatalogSort(kind: 'vod' | 'series'): CatalogSortPreference {
-    const value = get<unknown>(`catalog_sort_${kind}`, null);
-    const stored = value && typeof value === 'object' ? value as Partial<CatalogSortPreference> : null;
-    return stored && isCatalogSort(stored.by) && isCatalogSortDirection(stored.direction)
-      ? { by: stored.by, direction: stored.direction }
-      : { by: 'default', direction: 'asc' };
-  },
-  setCatalogSort(kind: 'vod' | 'series', sort: CatalogSortPreference): boolean {
-    if (!isCatalogSort(sort.by) || !isCatalogSortDirection(sort.direction)) {
-      throw new RangeError('Invalid catalog sort preference');
-    }
-    return set(`catalog_sort_${kind}`, { by: sort.by, direction: sort.direction });
-  },
-
   getManualEpgSources(): ManualEpgSource[] {
     const stored = get<unknown>('manual_epg_sources', null);
     return Array.isArray(stored) ? sanitizeManualEpgSources(stored) : [];
@@ -1422,25 +1383,6 @@ export const StorageService = {
   },
   setTheme(id: string): void {
     set('theme', id);
-  },
-
-  // User-made themes (at most MAX_CUSTOM_THEMES), each with its compiled
-  // variables so boot applies it without recompiling. Read back sanitized:
-  // the first-paint script injects these values into a stylesheet.
-  getCustomThemes(): CustomTheme[] {
-    return sanitizeCustomThemes(get<unknown>('custom_themes', []), isValidTheme);
-  },
-  // The applied custom theme's rule, for the first-paint script in index.html.
-  getThemeCss(): string {
-    return get<string>('theme_css', '');
-  },
-  setThemeCss(css: string): void {
-    set('theme_css', css);
-  },
-
-  /** False when storage refused the write (quota). */
-  setCustomThemes(themes: CustomTheme[]): boolean {
-    return set('custom_themes', themes.slice(0, MAX_CUSTOM_THEMES));
   },
 
   // App-wide text size (see src/config/themes.ts). Default = default (100%).
@@ -1789,38 +1731,6 @@ export const StorageService = {
     }
   },
 
-  getOnlineSubtitleConfig(): OnlineSubtitleConfig {
-    const s = get<Partial<OnlineSubtitleConfig>>('online_subtitles', {});
-    return {
-      preferredLanguage: s.preferredLanguage ?? '',
-      subdl: { apiKey: s.subdl?.apiKey ?? '' },
-      assrt: { apiKey: s.assrt?.apiKey ?? '' },
-      opensubtitles: {
-        apiKey: s.opensubtitles?.apiKey ?? '',
-        username: s.opensubtitles?.username ?? '',
-        password: s.opensubtitles?.password ?? '',
-        token: s.opensubtitles?.token ?? '',
-        tokenTs: s.opensubtitles?.tokenTs ?? 0,
-      },
-    };
-  },
-  setOnlineSubtitleConfig(cfg: OnlineSubtitleConfig): boolean {
-    return set('online_subtitles', cfg);
-  },
-
-  getLlmConfig(): LlmConfig {
-    return normalizeLlmConfig(get<unknown>('llm', null));
-  },
-  setLlmConfig(cfg: LlmConfig): boolean {
-    return set('llm', cfg);
-  },
-  getLlmUsage(): unknown {
-    return get<unknown>('llm_usage', null);
-  },
-  setLlmUsage(usage: unknown): boolean {
-    return set('llm_usage', usage);
-  },
-
   getCatalogMark(accountId: string, kind: CatalogMarkKind, itemId: string): CatalogMark | null {
     const all = userData ? userData.marks : get<Record<string, CatalogMark>>('catalog_marks', {});
     const mark = all[`${accountId}|${kind}|${itemId}`];
@@ -1885,26 +1795,6 @@ export const StorageService = {
       return;
     }
     set('catalog_marks', all);
-  },
-
-  getPickedOnlineSub(accountId: string, kind: ResumeKind, itemId: string): PickedOnlineSub | null {
-    const all = userData
-      ? userData.onlineSubPicks
-      : get<Record<string, PickedOnlineSub>>('online_sub_picks', {});
-    const picked = all[`${accountId}|${kind}|${itemId}`] ?? null;
-    return picked ? cloneValue(picked) : null;
-  },
-  setPickedOnlineSub(accountId: string, kind: ResumeKind, itemId: string, pick: PickedOnlineSub): void {
-    if (userData) {
-      userData.onlineSubPicks[`${accountId}|${kind}|${itemId}`] = cloneValue(pick);
-      persistUserChanges('online-sub-picks', [
-        record(pickedSubKey(accountId, kind, itemId), pick),
-      ]);
-      return;
-    }
-    const all = get<Record<string, PickedOnlineSub>>('online_sub_picks', {});
-    all[`${accountId}|${kind}|${itemId}`] = pick;
-    set('online_sub_picks', all);
   },
 
   // Catch-up progress, one entry per programme per channel. Each record carries

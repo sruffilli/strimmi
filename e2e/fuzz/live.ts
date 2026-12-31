@@ -1,4 +1,4 @@
-import { routeFakeAi, type Page } from '../helpers';
+import { type Page } from '../helpers';
 import { channelPlaylist } from '../fixtures/live';
 import { hover } from '../navigation-helpers';
 import {
@@ -212,8 +212,6 @@ export const liveFuzzSurfaces: Record<string, Surface> = {
     shows: TIDY_PROMPT,
     from: `${TIDY_REVIEW}, ${EDITING}, ${TAB_BAR}`,
     needs: [],
-    // An AI for Find with AI in the review; the request count is never confirmed.
-    seed: async (page) => { await routeFakeAi(page, () => ({ names: [], genres: [], same: [] })); },
     enter: enterTidyConfirm,
     avoid: [CONFIRM],
   },

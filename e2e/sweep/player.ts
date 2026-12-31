@@ -1,4 +1,4 @@
-import { dismissPlayerOsd, expect, liveLoaded, routeFakeAi, type Page } from '../helpers';
+import { dismissPlayerOsd, expect, liveLoaded, type Page } from '../helpers';
 import { hover, playIntoUpNext, seedOsdPlayback, seedUpNext } from '../navigation-helpers';
 import { type Screen, openTab } from './shared';
 
@@ -263,9 +263,6 @@ export const playerScreens: Screen[] = [
     closedBy: {
       keys: ['left', 'right'],
       closed: (page) => page.locator('#player-menu').evaluate((el) => !el.classList.contains('visible')),
-    },
-    async seed(page) {
-      await routeFakeAi(page, () => ({}));
     },
     async open(page) {
       const menu = page.locator('#player-menu');

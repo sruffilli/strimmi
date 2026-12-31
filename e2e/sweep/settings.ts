@@ -1,6 +1,6 @@
-import { expect, routeFakeAi, type Page } from '../helpers';
+import { expect, type Page } from '../helpers';
 import { hover } from '../navigation-helpers';
-import { CONFIRMATION, openTab, type Screen } from './shared';
+import { openTab, type Screen } from './shared';
 
 const SETTINGS: Omit<Screen, 'name' | 'open' | 'scope'> = {
   root: '#view-settings',
@@ -89,23 +89,6 @@ export const settingsScreens: Screen[] = [
       await page.keyboard.press('Enter');
       await expect(dropdown).toHaveClass(/\bopen\b/);
       await expect(dropdown.locator('.dropdown-option.focused')).toHaveCount(1);
-    },
-  },
-  {
-    ...CONFIRMATION,
-    name: 'AI program genres prompt',
-    scope: 'prompt.settings',
-    async seed(page) {
-      await routeFakeAi(page, () => ({ items: [] }));
-    },
-    async open(page) {
-      await openTab(page, 'settings');
-      await page.locator('#view-settings .settings-nav-item[data-settings-target="ai"]').click();
-      await page.locator('#ai-program-genres .toggle-option[data-value="on"]').click();
-      await expect(page.locator('.confirmation-prompt .confirmation-title')).toHaveText('AI program genres');
-      await expect(page.locator('.confirmation-prompt [data-confirm-action="confirm"]')).toBeEnabled();
-      await page.mouse.move(1, 1);
-      await expect(page.locator('.confirmation-prompt .focused')).toHaveCount(1);
     },
   },
   {

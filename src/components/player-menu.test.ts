@@ -22,7 +22,6 @@ vi.mock('../services/playlist-service', () => ({
 
 import { PlayerMenu, type QualityMenuState } from './player-menu';
 import { Focus } from '../navigation/focus-scope';
-import type { PlaybackRateState } from '../services/playback-rate';
 import type { AspectRatio } from '../services/aspect-ratio';
 import type { QualityOverride, QualityTier } from '../utils/video-quality';
 
@@ -41,12 +40,6 @@ let audioTracks: AudioTrackOption[];
 let getSubtitleTracks: Mock<MenuArgs[5]>;
 let selectSubtitleTrack: Mock<MenuArgs[6]>;
 let subtitleTracks: SubtitleTrackOption[];
-let getSubtitleOffsetState: Mock<NonNullable<MenuArgs[7]>>;
-let openSubtitleOffset: Mock<NonNullable<MenuArgs[8]>>;
-let getPlaybackRateState: Mock<NonNullable<MenuArgs[9]>>;
-let selectPlaybackRate: Mock<NonNullable<MenuArgs[10]>>;
-let subtitleSearchAvailable: Mock<NonNullable<MenuArgs[11]>>;
-let openSubtitleSearch: Mock<NonNullable<MenuArgs[12]>>;
 let menu: PlayerMenu;
 
 beforeEach(() => {
@@ -66,19 +59,10 @@ beforeEach(() => {
   subtitleTracks = [];
   getSubtitleTracks = vi.fn<MenuArgs[5]>(() => subtitleTracks);
   selectSubtitleTrack = vi.fn<MenuArgs[6]>();
-  getSubtitleOffsetState = vi.fn<NonNullable<MenuArgs[7]>>(() => ({ available: false, label: '0.00 s' }));
-  openSubtitleOffset = vi.fn<NonNullable<MenuArgs[8]>>();
-  getPlaybackRateState = vi.fn<NonNullable<MenuArgs[9]>>((): PlaybackRateState => ({ available: false, rate: 1 }));
-  selectPlaybackRate = vi.fn<NonNullable<MenuArgs[10]>>().mockResolvedValue(true);
-  subtitleSearchAvailable = vi.fn<NonNullable<MenuArgs[11]>>(() => false);
-  openSubtitleSearch = vi.fn<NonNullable<MenuArgs[12]>>();
   menu = new PlayerMenu(
     container, getCurrentChannel, onAction,
     getAudioTracks, selectAudioTrack,
     getSubtitleTracks, selectSubtitleTrack,
-    getSubtitleOffsetState, openSubtitleOffset,
-    getPlaybackRateState, selectPlaybackRate,
-    subtitleSearchAvailable, openSubtitleSearch,
   );
 });
 
@@ -538,21 +522,12 @@ describe('PlayerMenu', () => {
       expect(menu.visible).toBe(true);
     });
 
-    it('omits online search, AI translate, and subtitle sync rows in M6 declutter', () => {
+    it('lists only native subtitle tracks in the picker', () => {
       subtitleTracks = [{ index: 0, label: 'Track 1', active: true }];
-      subtitleSearchAvailable.mockReturnValue(true);
-      getSubtitleOffsetState.mockReturnValue({ available: true, label: '+0.25 s' });
-      const translateSubtitles = vi.fn<() => void>();
       menu = new PlayerMenu(
         container, getCurrentChannel, onAction,
         getAudioTracks, selectAudioTrack,
         getSubtitleTracks, selectSubtitleTrack,
-        getSubtitleOffsetState, openSubtitleOffset,
-        getPlaybackRateState, selectPlaybackRate,
-        subtitleSearchAvailable, openSubtitleSearch,
-        undefined, undefined, undefined, undefined,
-        () => 'Translate to Deutsch', translateSubtitles, undefined,
-        () => [{ code: 'de', label: 'Deutsch', active: false }],
       );
       menu.show();
       items().find((i) => i.dataset.menuAction === '__subs_open__')!.click();
@@ -560,9 +535,8 @@ describe('PlayerMenu', () => {
       expect(actions).toEqual(['__menu_back__', '__subs_track__', '__subs_track__']);
     });
 
-    it('hides the Subtitles row when only online search would be available', () => {
+    it('hides the Subtitles row when there are no native tracks', () => {
       subtitleTracks = [];
-      subtitleSearchAvailable.mockReturnValue(true);
       menu.show();
       expect(el.querySelector('[data-menu-action="__subs_open__"]')).toBeNull();
     });
@@ -598,28 +572,6 @@ describe('PlayerMenu', () => {
     });
   });
 
-  describe('decluttered playback speed and phone remote rows', () => {
-    it('never renders Playback Speed or Phone Remote even when callbacks report available', () => {
-      const fresh = el.cloneNode(false) as HTMLElement;
-      el.replaceWith(fresh);
-      el = fresh;
-      getPlaybackRateState.mockReturnValue({ available: true, rate: 1.5 });
-      menu = new PlayerMenu(
-        container, getCurrentChannel, onAction,
-        getAudioTracks, selectAudioTrack,
-        getSubtitleTracks, selectSubtitleTrack,
-        getSubtitleOffsetState, openSubtitleOffset,
-        getPlaybackRateState, selectPlaybackRate,
-        subtitleSearchAvailable, openSubtitleSearch,
-        undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
-        () => true, () => Promise.resolve(null),
-      );
-      menu.show();
-      expect(el.querySelector('[data-menu-action="__speed_open__"]')).toBeNull();
-      expect(el.querySelector('[data-menu-action="__phone_open__"]')).toBeNull();
-    });
-  });
-
   describe('aspect ratio sub-menu', () => {
     let aspect: AspectRatio;
     let selectAspectRatio: Mock<(mode: AspectRatio) => void>;
@@ -635,9 +587,6 @@ describe('PlayerMenu', () => {
         container, getCurrentChannel, onAction,
         getAudioTracks, selectAudioTrack,
         getSubtitleTracks, selectSubtitleTrack,
-        getSubtitleOffsetState, openSubtitleOffset,
-        getPlaybackRateState, selectPlaybackRate,
-        subtitleSearchAvailable, openSubtitleSearch,
         () => aspect, selectAspectRatio,
       );
     });
@@ -648,7 +597,6 @@ describe('PlayerMenu', () => {
         { index: 1, label: 'Track 2', active: false, available: true },
       ];
       subtitleTracks = [{ index: 0, label: 'Track 1', active: false, available: true }];
-      getPlaybackRateState.mockReturnValue({ available: true, rate: 1 });
       menu.show();
       expect(items().slice(MENU_ACTIONS).map(row => row.dataset.key)).toEqual([
         '__audio_open__', '__subs_open__', '__aspect_open__',
@@ -716,9 +664,6 @@ describe('PlayerMenu', () => {
         container, getCurrentChannel, onAction,
         getAudioTracks, selectAudioTrack,
         getSubtitleTracks, selectSubtitleTrack,
-        getSubtitleOffsetState, openSubtitleOffset,
-        getPlaybackRateState, selectPlaybackRate,
-        subtitleSearchAvailable, openSubtitleSearch,
         () => null, () => {},
         () => quality, selectQuality,
       );
@@ -738,9 +683,6 @@ describe('PlayerMenu', () => {
         container, getCurrentChannel, onAction,
         getAudioTracks, selectAudioTrack,
         getSubtitleTracks, selectSubtitleTrack,
-        getSubtitleOffsetState, openSubtitleOffset,
-        getPlaybackRateState, selectPlaybackRate,
-        subtitleSearchAvailable, openSubtitleSearch,
         () => '4x3', () => {},
         () => quality, selectQuality,
       );
@@ -749,7 +691,6 @@ describe('PlayerMenu', () => {
         { index: 1, label: 'Track 2', active: false, available: true },
       ];
       subtitleTracks = [{ index: 0, label: 'Track 1', active: false, available: true }];
-      getPlaybackRateState.mockReturnValue({ available: true, rate: 1 });
       menu.show();
       expect(items().slice(MENU_ACTIONS).map(row => row.dataset.key)).toEqual([
         '__audio_open__', '__subs_open__', '__quality_open__', '__aspect_open__',

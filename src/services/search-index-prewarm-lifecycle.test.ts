@@ -20,7 +20,6 @@ vi.mock('./idb-cache', () => ({
   }),
   onPlaylistCacheWritten: () => () => undefined,
 }));
-vi.mock('./xtream-catalog', () => ({ onCatalogListRefreshed: () => () => undefined }));
 
 import { SearchIndexPrewarmer, persistSearchIndexes } from './search-index-store';
 

@@ -8,21 +8,6 @@ import {
   PlayerTracks,
 } from './player-tracks';
 
-const { subtitleSearchServiceMock } = vi.hoisted(() => {
-  let available = false;
-  return {
-    subtitleSearchServiceMock: {
-      isAvailable: () => available,
-      search: vi.fn(),
-      download: vi.fn(async () => ({
-        text: 'WEBVTT\n\n1\n00:00:01.000 --> 00:00:02.000\nhi\n',
-        format: 'srt' as const,
-      })),
-      setAvailable: (value: boolean) => { available = value; },
-    },
-  };
-});
-
 vi.mock('../services/storage-service', () => ({
   StorageService: {
     getAudioPref: vi.fn(() => null),
@@ -31,35 +16,10 @@ vi.mock('../services/storage-service', () => ({
     setSubtitlePref: vi.fn(),
     getSubtitleOffset: vi.fn(() => 0),
     setSubtitleOffset: vi.fn(),
-    getPickedOnlineSub: vi.fn(() => null),
-    setPickedOnlineSub: vi.fn(),
-    getOnlineSubtitleConfig: vi.fn(() => ({
-      preferredLanguage: '',
-      subdl: { apiKey: '' },
-      assrt: { apiKey: '' },
-      opensubtitles: {
-        apiKey: '',
-        username: '',
-        password: '',
-        token: '',
-        tokenTs: 0,
-      },
-    })),
   },
 }));
 
 vi.mock('./toast', () => ({ showToast: vi.fn() }));
-vi.mock('../services/subtitle-search/subtitle-search-service', () => ({
-  subtitleSearchService: subtitleSearchServiceMock,
-}));
-const { suggestSearchTitle } = vi.hoisted(() => ({ suggestSearchTitle: vi.fn() }));
-vi.mock('../services/subtitle-search/ai-title', () => ({
-  SUBTITLE_TITLE_FEATURE: 'subtitle-title',
-  suggestSearchTitle,
-}));
-vi.mock('../services/llm/llm-service', () => ({
-  LlmService: { isReady: vi.fn(() => false), runText: vi.fn(), contextTokens: () => 16000, outputCap: () => 0 },
-}));
 vi.mock('../services/idb-cache', () => ({
   getCachedSubtitle: vi.fn(),
   setCachedSubtitle: vi.fn(),
@@ -115,11 +75,9 @@ describe('PlayerTracks', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    subtitleSearchServiceMock.setAvailable(false);
     vi.mocked(StorageService.getAudioPref).mockReturnValue(null);
     vi.mocked(StorageService.getSubtitlePref).mockReturnValue(null);
     vi.mocked(StorageService.getSubtitleOffset).mockReturnValue(0);
-    vi.mocked(StorageService.getPickedOnlineSub).mockReturnValue(null);
     channel = CHANNEL;
     vod = null;
     video = {

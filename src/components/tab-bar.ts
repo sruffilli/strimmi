@@ -4,10 +4,6 @@ import { morph } from '../utils/morph';
 import { formatTime } from '../utils/time';
 import { SEARCH_ICON, LOCK_ICON, UNLOCK_ICON } from './icons';
 
-// [M6 declutter] AccountSwitcher was removed from the tab bar along with Xtream/VOD
-// sections (Movies, Series); keep the close-reason type exported for callers until
-// app.ts drops its unused account-menu callbacks. The dormant account-switcher
-// module remains in place only while parental-controls.ts references it.
 export type TabBarAccountMenuCloseReason = 'key' | 'toggle' | 'outside' | 'choose' | 'host' | 'bar' | 'blank';
 import { t } from '../i18n';
 import type { ParentalLockState } from '../services/parental-control';
@@ -25,9 +21,6 @@ const log = createLogger('TabBar');
 
 type SearchCollapseReason = 'toggle' | 'back' | 'escape' | 'dismiss' | 'hidden' | 'section-change';
 
-// [M6 declutter] Movies and Series (Xtream/VOD) were removed from the tab bar;
-// only Guide, Settings, and Search remain. Dormant catalog/engine modules stay
-// intact elsewhere for upstream cherry-picks.
 export const SECTIONS = [
   { id: 'epg', labelKey: 'nav.epg', view: 'epg' },
   { id: 'settings', labelKey: 'nav.settings', view: 'settings' },
@@ -67,7 +60,7 @@ interface TabBarHandlers {
   // The search box was closed (Back / Escape / toggle): restore the view the
   // search was opened from.
   onSearchClose: () => void;
-  // [M6 declutter] Optional no-op compatibility hooks while app.ts drops Xtream account switcher wiring.
+  // Optional no-op compatibility hooks while tests retire Xtream switcher wiring.
   onSelectAccount?: (accountId: string) => void;
   onAccountMenuOpen?: () => void;
   onAccountMenuClose?: (reason: TabBarAccountMenuCloseReason, hit?: Element) => void;
@@ -121,7 +114,6 @@ export class TabBar {
   // True while the inline search box is expanded (it overlays other views but
   // keeps Search active, so the host shouldn't re-sync the active tab then).
   get searchOpen(): boolean { return this.searchExpanded; }
-  // [M6 declutter] Account menu was removed from the tab bar; always false.
   get accountMenuOpen(): boolean { return false; }
   get activeSection(): Section { return this.active; }
 
@@ -161,8 +153,6 @@ export class TabBar {
     if (this._shown) this.render();
   }
 
-  // [M6 declutter] Xtream sections and account avatar were removed; kept as no-ops
-  // so app.ts compiles cleanly while retiring its Xtream tab-bar calls.
   setSections(_hasXtream: boolean): void {
     // Sections stay permanently fixed to Guide, Settings, and Search.
   }
@@ -526,7 +516,6 @@ export class TabBar {
   }
 
   private searchPlaceholder(): string {
-    // [M6 declutter] Always channels/programs placeholder (Movies/Series removed).
     return t('search.channels');
   }
 

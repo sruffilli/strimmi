@@ -6,8 +6,6 @@ import type { VideoQuality } from '../utils/video-quality';
 import type { XtreamAccountInfo, XtreamLiveCategory } from '../services/xtream-client';
 import type { ChannelHealthService, ChannelHealthSummary } from '../services/channel-health';
 import type { ServiceInfo } from '../services/setup-client';
-import type { CustomTheme } from '../config/custom-theme';
-import type { LlmConfig } from '../services/llm/types';
 
 const {
   state,
@@ -19,7 +17,6 @@ const {
   xtreamMock,
   healthMock,
   motionMock,
-  llmMock,
 } = vi.hoisted(() => {
   const state = {
     // Message overrides, so a test can feed markup through a translation.
@@ -42,7 +39,6 @@ const {
     livePreview: false,
     animationMode: 'reduced' as AnimationMode,
     theme: 'midnight' as string,
-    customThemes: [] as CustomTheme[],
     overlayStyle: 'dark' as string,
     textSize: '100' as string,
     tzMode: 'device' as TzMode,
@@ -59,24 +55,9 @@ const {
     tzOffset: null as number | null,
     epgOffsets: {} as Record<string, number>,
     locale: 'system' as const,
-    onlineSubtitles: {
-      preferredLanguage: '',
-      subdl: { apiKey: '' },
-      opensubtitles: { apiKey: '', username: '', password: '', token: '', tokenTs: 0 },
-      assrt: { apiKey: '' },
-    },
-    llm: null as unknown as LlmConfig,
   };
   return {
     state,
-    llmMock: {
-      usageToday: vi.fn(() => ({
-        day: '2026-01-01',
-        features: { f1: { requests: 3, inputTokens: 1200, outputTokens: 34 } } as Record<string, { requests: number; inputTokens: number; outputTokens: number }>,
-      })),
-      testConnection: vi.fn<(config: LlmConfig) => Promise<{ models: string[]; capabilities: unknown; contextTokens?: number }>>(),
-      listModels: vi.fn<(config: LlmConfig) => Promise<string[]>>(),
-    },
     cacheMock: {
       clearAllCachedData: vi.fn(async () => {}),
       getCacheUsage: vi.fn(async () => ({
@@ -97,8 +78,6 @@ const {
     },
     themeMock: {
       previewTheme: vi.fn(), applyTheme: vi.fn(), initTheme: vi.fn(), applyTextSize: vi.fn(),
-      installCustomThemes: vi.fn(), setDraftTheme: vi.fn(), readPresetVars: vi.fn(() => ({})),
-      DRAFT_THEME_ID: 'custom-draft',
     },
     motionMock: {
       applyAnimationMode: vi.fn(),
@@ -113,8 +92,6 @@ const {
       getLivePreview: vi.fn(() => state.livePreview),
       getAnimationMode: vi.fn(() => state.animationMode),
       getTheme: vi.fn(() => state.theme),
-      getCustomThemes: vi.fn(() => state.customThemes.map(theme => ({ ...theme }))),
-      setCustomThemes: vi.fn((themes: CustomTheme[]) => { state.customThemes = themes; return true; }),
       getOverlayStyle: vi.fn(() => state.overlayStyle),
       getTextSize: vi.fn(() => state.textSize),
       getTzMode: vi.fn(() => state.tzMode),
@@ -137,9 +114,6 @@ const {
       getEpgTzOffset: vi.fn(() => state.tzOffset),
       getEpgOffsets: vi.fn(() => ({ ...state.epgOffsets })),
       getLocalePreference: vi.fn(() => state.locale),
-      getOnlineSubtitleConfig: vi.fn(() => state.onlineSubtitles),
-      getLlmConfig: vi.fn(() => state.llm),
-      setLlmConfig: vi.fn((config: LlmConfig) => { state.llm = config; return true; }),
       getSelectedXtreamAccountId: vi.fn((): string | null => null),
       setSelectedXtreamAccountId: vi.fn(),
       getLiveCategorySnapshot: vi.fn(() => null),
@@ -191,7 +165,6 @@ const {
       }),
       migrateCatchupEpgOffsets: vi.fn(),
       setLocalePreference: vi.fn(),
-      setOnlineSubtitleConfig: vi.fn((cfg: typeof state.onlineSubtitles) => { state.onlineSubtitles = cfg; return true; }),
       remove: vi.fn(),
       clearRecentlyWatched: vi.fn(),
       clearWatchlist: vi.fn(),
@@ -245,7 +218,6 @@ vi.mock('../services/storage-service', () => ({
   StorageService: storageMock,
 }));
 vi.mock('../services/theme-service', () => themeMock);
-vi.mock('../services/llm/llm-service', () => ({ LlmService: llmMock }));
 vi.mock('../services/motion-service', () => ({
   ANIMATION_MODES: ['essential', 'reduced', 'full'],
   applyAnimationMode: motionMock.applyAnimationMode,
@@ -284,8 +256,6 @@ import { xtreamEpgUrl } from '../utils/xtream-url';
 import { hide, show } from '../utils/dom';
 import { Focus } from '../navigation/focus-scope';
 import { CONFIG } from '../config';
-import { defaultLlmConfig } from '../services/llm/config';
-import { ProgramGenres } from '../services/program-genres';
 import { scopeId } from '../test/scope-id';
 
 let container: HTMLElement;
@@ -302,7 +272,6 @@ beforeEach(() => {
   state.livePreview = false;
   state.animationMode = 'reduced';
   state.theme = 'midnight';
-  state.customThemes = [];
   state.overlayStyle = 'dark';
   state.textSize = '100';
   state.liveReconnectAttempts = 3;
@@ -318,13 +287,6 @@ beforeEach(() => {
   PlaylistService.allChannels = [];
   PlaylistService.channels = [];
   storageMock.getSelectedXtreamAccountId.mockReturnValue(null);
-  state.onlineSubtitles = {
-    preferredLanguage: '',
-    subdl: { apiKey: '' },
-    opensubtitles: { apiKey: '', username: '', password: '', token: '', tokenTs: 0 },
-    assrt: { apiKey: '' },
-  };
-  state.llm = { ...defaultLlmConfig(), baseUrl: 'http://ai.test/v1', model: 'm1' };
   vi.clearAllMocks();
   document.body.innerHTML = '';
   container = document.createElement('div');
@@ -1419,18 +1381,6 @@ describe('Settings editing', () => {
     expect(activeVal()).toBe('on');
   });
 
-  it('stops AI program genres before it clears the cache, so a finishing batch writes nothing back', async () => {
-    const cancel = vi.spyOn(ProgramGenres, 'cancel');
-    click('#clear-cache');
-    settings.handleAction('left');
-    settings.handleAction('select');
-    await vi.waitFor(() => expect(cacheMock.clearAllCachedData).toHaveBeenCalled());
-    expect(cancel).toHaveBeenCalled();
-    expect(cancel.mock.invocationCallOrder[0])
-      .toBeLessThan(cacheMock.clearAllCachedData.mock.invocationCallOrder[0]);
-    cancel.mockRestore();
-  });
-
   it('explains the cache scope and requires confirmation before clearing', async () => {
     click('#clear-cache');
     expect(document.querySelector('.confirmation-title')?.textContent).toBe('Clear cache?');
@@ -1637,8 +1587,6 @@ describe('Settings.save', () => {
     expect(storageMock.setVodProxy).not.toHaveBeenCalled();
     expect(storageMock.setUpNextTiming).not.toHaveBeenCalled();
     expect(storageMock.setXtreamCatalogRefreshIntervalHours).not.toHaveBeenCalled();
-    expect(storageMock.setOnlineSubtitleConfig).not.toHaveBeenCalled();
-    expect(storageMock.setLlmConfig).not.toHaveBeenCalled();
   });
 
   it('persists trimmed playlists, EPG and auto-play, then reloads', () => {

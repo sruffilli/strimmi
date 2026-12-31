@@ -9,8 +9,6 @@ import type {
   NumberEvent,
   Programme,
   SubtitleTrackOption,
-  TranslationLanguageOption,
-  VodPlayback,
   XtreamCatchupSource,
 } from '../types';
 
@@ -79,11 +77,6 @@ import { showToast } from './toast';
 import { PlayerPipeline, type PipelineLoadOptions, type PipelineManifest } from './player-pipeline';
 import type { Rectangle } from './player-presentation';
 import {
-  PlaybackRateController,
-  type PlaybackRate,
-  type PlaybackRateState,
-} from '../services/playback-rate';
-import {
   PlayerOsd,
   type PlayerOsdOptions,
   type PlayerOsdScrub,
@@ -131,7 +124,6 @@ export class Player {
   private videoEl: HTMLVideoElement | null = null;
   private pipeline: PlayerPipeline;
   private tracks: PlayerTracks;
-  private playbackRate: PlaybackRateController;
   private osd: PlayerOsd;
   private currentChannel: Channel | null = null;
   // The live channel on before the latest switch to another, however briefly
@@ -280,13 +272,6 @@ export class Player {
       action();
       return true;
     },
-    _authorizeVod: (
-      item: VodPlayback,
-      action: () => void,
-    ) => boolean = (_item, action) => {
-      action();
-      return true;
-    },
     openMenu?: PlayerOsdOptions['onMenu'],
   ) {
     this.container = container;
@@ -346,16 +331,11 @@ export class Player {
       getVod: () => null,
       isHidden: () => this.hidden,
       playbackLabel: () => this.playbackLabel(),
-      // The OSD names the subtitle and a running translation's progress.
+      // The OSD names the subtitle.
       onChanged: () => {
         this.refreshOsd();
         this.onPlaybackStateChanged();
       },
-    });
-    this.playbackRate = new PlaybackRateController(() => this.videoEl, {
-      onFallback: rate => this.onPlaybackRateFallback(rate),
-      onVerified: rate => log.info('Playback rate verified',
-        'event=playback.rate.verified', ...this.playbackRateFields(rate)),
     });
     this.osd = new PlayerOsd(container, {
       getSnapshot: () => this.osdSnapshot(),
@@ -366,13 +346,10 @@ export class Player {
       onPauseToggle: () => this.pauseToggle(),
       onGoLive: () => this.goToLive(),
       onResync: () => this.resyncAV(),
-      onPlayNext: () => {},
-      onCancelNext: () => {},
-      onSkipEpisode: () => false,
       onSkipProgram: (step) => this.skipProgram(step),
       onMenu: openMenu,
       hasAudio: () => this.getAudioTracks().filter(track => track.available !== false).length >= 2,
-      hasSubtitles: () => this.getSubtitleTracks().some(track => track.available !== false) || this.subtitleSearchAvailable(),
+      hasSubtitles: () => this.getSubtitleTracks().some(track => track.available !== false),
       onStep: dir => this.scrubBy(dir),
       // The OSD auto-reveals exactly while no sidebar or menu holds the keys.
       colorKeysTaken: () => !this.canAutoRevealOsd(),
@@ -519,9 +496,6 @@ export class Player {
     // The watchdog's own success condition — a decoded first frame, whether or
     // not playback was allowed to begin (autoplay can be rejected, or the user
     // can pause while the spinner is up).
-    onCurrent('canplay', () => {
-      this.playbackRate.reapply();
-    });
     onCurrent('loadeddata', () => {
       this.startupPending = false;
       this.notePlayed();
@@ -570,7 +544,6 @@ export class Player {
       update('playing');
       if (recovered) this.osd.render();
       log.info('playing', this.videoLabel(el), this.mediaState(el));
-      this.playbackRate.reapply();
       if (this.catchupInfo && this.catchupSession) this.catchupSession.variantConfirmed = true;
       this.startupWatchdog.stop();
       this.tracks.reapplyNativeSubtitleCompositor();
@@ -644,7 +617,6 @@ export class Player {
     });
     onCurrent('seeked', () => {
       log.info('seeked', this.videoLabel(el), this.mediaState(el));
-      this.playbackRate.reapply();
       if (this.tsSeekFailed(el)) {
         this.demoteUnseekableTs();
       } else {
@@ -1083,7 +1055,6 @@ export class Player {
   }
 
   private startPlaybackGeneration(): void {
-    this.osd.setUpNextPrompt(0);
     this.movieEnded = false;
     this.dropScrub();
     this.osd.clearPointer();
@@ -1189,7 +1160,6 @@ export class Player {
       showToast(t('epg.catchupUnavailable'));
       catchup = undefined;
     }
-    this.playbackRate.reset();
     if (this.liveSessionActive) this.rememberLiveAudio();
     this.playbackActive = true;
     this.stallWatchdog.stop();
@@ -1294,8 +1264,6 @@ export class Player {
     );
   }
 
-  isVod(): boolean { return false; }
-
   // What plays, for the phone remote; null when nothing does.
   // The live channel to go back to: the one before the latest switch while
   // live plays, else the last live one (a movie, catch-up, or a stop since).
@@ -1331,12 +1299,8 @@ export class Player {
     return this.osd.isVisible() && !this.osd.showsMessage();
   }
 
-  vodRightOpensMenu(): boolean {
-    return !this.playbackOsdVisible() && !this.tracks.isSubtitleSearchOpen();
-  }
-
   hideOsdForBack(): boolean {
-    if (!this.playbackOsdVisible() || this.tracks.isSubtitleSearchOpen()) return false;
+    if (!this.playbackOsdVisible()) return false;
     this.osd.hide();
     return true;
   }
@@ -1388,35 +1352,6 @@ export class Player {
       updatedAt: Date.now(),
     });
   }
-
-  closeSubtitleSearch(): void {
-    this.tracks.closeSubtitleSearch();
-  }
-
-  subtitleSearchAvailable(): boolean {
-    return this.tracks.subtitleSearchAvailable();
-  }
-
-  openSubtitleSearch(): void {
-    void this.tracks.openSubtitleSearch();
-  }
-
-  subtitleTranslationLabel(): string | null {
-    return this.tracks.subtitleTranslationLabel();
-  }
-
-  subtitleTranslationLanguages(): TranslationLanguageOption[] | null {
-    return this.tracks.subtitleTranslationLanguages();
-  }
-
-  translateSubtitles(target?: string): void {
-    this.tracks.translateSubtitles(target);
-    this.refreshOsd();
-  }
-
-  openSubtitleOffset(): void {}
-
-  closeSubtitleOffset(): void {}
 
   subtitleOffsetState(): { available: boolean; label: string } {
     return this.tracks.subtitleOffsetState();
@@ -1571,11 +1506,8 @@ export class Player {
     this.startupPending = false;
     this.startupWatchdog.stop();
     this.tracks.stop();
-    this.playbackRate.reset();
     this.pipeline.destroy();
   }
-
-  refreshUpNext(): void {}
 
   private loadStream(url: string, extras: Record<string, string> | null, opts?: PipelineLoadOptions): void {
     this.movieFileLoadStarted = false;
@@ -1975,10 +1907,8 @@ export class Player {
   }
 
   handleOsdKey(action: Action): boolean {
-    if (this.osd.handlePromptKey(action)) return true;
     // Let the player's Back path cancel the target before leaving the controls.
     if (action === 'back' && this.scrub) return false;
-    // Both Live and VOD let Down enter OSD controls (CH+/CH- handle channel changes).
     return this.osd.handleControlKey(action, true);
   }
 
@@ -2999,10 +2929,6 @@ export class Player {
     if (this.dvrPauseTick) { clearInterval(this.dvrPauseTick); this.dvrPauseTick = null; }
   }
 
-  upNextPromptVisible(): boolean {
-    return false;
-  }
-
   /** Live-update the bar + labels in place (on timeupdate / after a seek). */
   private refreshProgress(): void {
     const v = this.videoEl;
@@ -3092,17 +3018,10 @@ export class Player {
       channel,
       channelNumber: this.currentIndexAnchor + 1,
       failure: this.liveFailure ? t(this.liveFailure) : null,
-      // A decoded frame releases the transport keys, but only playing ends the notice.
-      reconnecting: false,
       liveResyncing: this.resyncing && this.playingLive(),
       catchup: this.catchupInfo,
       movieFile: this.isMovieFile(),
       canResyncLive: this.canResyncLive(),
-      vodTitle: null,
-      vodDetail: '',
-      upNextSeconds: 0,
-      upNext: null,
-      episodeNav: null,
       programNav: showProgramNav ? {
         previous: !!prevProgram,
         next: !!nextProgram,
@@ -3408,44 +3327,6 @@ export class Player {
     this.refreshOsd();
   }
 
-  getPlaybackRateState(): PlaybackRateState {
-    return {
-      available: false,
-      rate: this.playbackRate.currentRate(),
-    };
-  }
-
-  // Why a rate change failed or was dropped, so a diag report can tell a
-  // missing mediaId, a Luna error, and a pipeline that ignores the rate apart.
-  private playbackRateFields(rate?: PlaybackRate): string[] {
-    const fields = [
-      this.playbackLabel(),
-      `engine=${this.playbackRate.usesNativeRate() ? 'native' : 'html'}`,
-    ];
-    if (rate !== undefined) fields.push(`rate=${String(rate)}`);
-    const observed = this.playbackRate.lastObservedRate();
-    if (observed !== null) fields.push(`observed=${String(observed)}`);
-    const failure = this.playbackRate.lastFailure();
-    if (failure) {
-      fields.push(`stage=${failure.stage}`, `attempt=${String(failure.attempt)}`);
-      if (failure.errorCode !== null) fields.push(`errorCode=${String(failure.errorCode)}`);
-      if (failure.errorText) fields.push(`errorText=${JSON.stringify(failure.errorText)}`);
-    }
-    return fields;
-  }
-
-  private onPlaybackRateFallback(rate: PlaybackRate): void {
-    if (this.playbackRate.isRejected()) {
-      log.warn('Playback rate ignored by the pipeline', 'event=playback.rate.ignored',
-        ...this.playbackRateFields(rate));
-    } else {
-      log.warn('Playback rate reapply failed', 'event=playback.rate.lost',
-        ...this.playbackRateFields(rate));
-    }
-    showToast(t('player.playbackSpeedFailed'));
-    this.onPlaybackStateChanged();
-  }
-
   getQualityMenu(): QualityMenuState | null {
     const key = aspectPreferenceKey(this.currentChannel, null);
     if (!key) return null;
@@ -3483,22 +3364,6 @@ export class Player {
     this.aspect.onChange(listener);
   }
 
-  async setPlaybackRate(rate: PlaybackRate): Promise<boolean> {
-    if (!this.getPlaybackRateState().available) return false;
-    const result = await this.playbackRate.setRate(rate);
-    if (result === 'superseded') return false;
-    const applied = result === 'applied';
-    if (!applied) {
-      log.warn('Playback rate change failed', 'event=playback.rate.failed',
-        ...this.playbackRateFields(rate));
-      showToast(t('player.playbackSpeedFailed'));
-    } else {
-      log.info('Playback rate changed', 'event=playback.rate.changed',
-        ...this.playbackRateFields(rate));
-    }
-    return applied;
-  }
-
   handleAction(action: Action, event?: NumberEvent): void {
     // Any non-OK button means 5-way/button input, so a tracked cursor position
     // is stale — drop it so OK toggles the OSD rather than seeking.
@@ -3531,9 +3396,6 @@ export class Player {
         break;
       case 'up':
         if (!this.osd.isVisible()) this.showOSD();
-        break;
-      case 'green':
-        this.osd.toggleTranslation();
         break;
       case 'yellow':
         this.showOSD();

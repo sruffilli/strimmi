@@ -4,19 +4,10 @@ import { notifyPointerGone } from '../navigation/input-mode';
 import { Focus } from '../navigation/focus-scope';
 import { CONFIG } from '../config';
 import { StorageService } from '../services/storage-service';
-import type { Channel, Programme, VodQueueItem } from '../types';
+import type { Channel, Programme } from '../types';
 import type { DvrState } from '../utils/dvr';
 import { formatTime } from '../utils/time';
-import { PlayerOsd, upNextCard, vodHeading, type PlayerOsdOptions, type PlayerOsdSnapshot } from './player-osd';
-import { normalizeLlmConfig } from '../services/llm/config';
-import { ProgramTranslation, resetProgramTranslationForTests, TRANSLATION_DWELL_MS } from './program-translation';
-
-const { translateProgram } = vi.hoisted(() => ({ translateProgram: vi.fn() }));
-vi.mock('../services/epg-translation', () => ({
-  EPG_TRANSLATION_FEATURE: 'epg-translation',
-  translatePrograms: (items: unknown[], target: string, signal: AbortSignal) => Promise.all(items.map(item =>
-    Promise.resolve(translateProgram(item, target, signal)).then((text: unknown) => ({ text }), (error: unknown) => ({ error })))),
-}));
+import { PlayerOsd, type PlayerOsdOptions, type PlayerOsdSnapshot } from './player-osd';
 
 const CHANNEL: Channel = {
   id: 'ch1',
@@ -52,11 +43,6 @@ function snapshot(overrides: Partial<PlayerOsdSnapshot> = {}): PlayerOsdSnapshot
     failure: null,
     catchup: null,
     movieFile: false,
-    vodTitle: null,
-    vodDetail: '',
-    upNextSeconds: 0,
-    upNext: null,
-    episodeNav: null,
     dvr: null,
     nowPlaying: null,
     upcoming: null,
@@ -99,9 +85,6 @@ describe('PlayerOsd', () => {
       onPauseToggle: vi.fn(),
       onGoLive: vi.fn(),
       onResync: vi.fn(),
-      onPlayNext: vi.fn(),
-      onCancelNext: vi.fn(),
-      onSkipEpisode: vi.fn(),
     };
     osd = new PlayerOsd(container, callbacks);
   });
@@ -112,7 +95,7 @@ describe('PlayerOsd', () => {
   });
 
   it('shows, hides, auto-reveals, and stays visible while paused', () => {
-    state = snapshot({ playback: playback(120), vodTitle: 'Video 1' });
+    state = snapshot({ playback: playback(120), movieFile: true });
 
     osd.show();
     expect(osd.isVisible()).toBe(true);
@@ -139,49 +122,6 @@ describe('PlayerOsd', () => {
     expect(container.querySelector('#player-osd')?.classList.contains('hidden')).toBe(true);
   });
 
-  it.each(['left', 'right'] as const)('keeps %s episode navigation in the row at the series boundary', direction => {
-    const scope = Focus.register({ id: 'view.player', root: container, defaultKey: () => null });
-    Focus.setBase(() => scope);
-    try {
-      state = snapshot({ playback: playback(120, 30), vodTitle: 'Series 1',
-        stepRange: { min: 0, max: 120 }, episodeNav: { previous: true, next: true } });
-      callbacks.onSkipEpisode = step => {
-        state = { ...state, episodeNav: { previous: step > 0, next: step < 0 } };
-        osd.render();
-      };
-      osd.show();
-      for (const action of ['down', direction, direction, 'select'] as const) {
-        expect(osd.handleControlKey(action, true)).toBe(true);
-      }
-      expect(scope.focusKey).toBe('playpause');
-      const inward = direction === 'left' ? 'right' : 'left';
-      expect(osd.handleControlKey(inward, true)).toBe(true);
-      expect(scope.focusKey).toBe(inward === 'right' ? 'step:1' : 'step:-1');
-    } finally {
-      Focus.uninstall();
-    }
-  });
-
-  it('keeps the button picked on the Up Next card across a tick, and no focus once the card goes', () => {
-    const scope = Focus.register({ id: 'view.player', root: container, defaultKey: () => null });
-    Focus.setBase(() => scope);
-    try {
-      const next = { title: 'Video 2', detail: '', image: '', poster: true };
-      state = snapshot({ channel: null, vodTitle: 'Video 1', upNextSeconds: 10, upNext: next });
-      osd.show();
-      expect(scope.focusKey).toBe('next-play');
-      expect(osd.handleControlKey('right', true)).toBe(true);
-      state = { ...state, upNextSeconds: 9 };
-      osd.render();
-      expect(scope.focusKey).toBe('next-cancel');
-      state = snapshot({ channel: null, vodTitle: 'Video 2', playback: playback(120) });
-      osd.render();
-      expect(scope.focusKey).toBeNull();
-    } finally {
-      Focus.uninstall();
-    }
-  });
-
   it('uses the configured auto-hide timeout', () => {
     StorageService.setPlayerOsdTimeoutMs(3000);
     osd.show();
@@ -191,7 +131,7 @@ describe('PlayerOsd', () => {
     expect(osd.isVisible()).toBe(false);
   });
 
-  it('renders representative Live, catch-up, VOD, and up-next layouts', () => {
+  it('renders representative Live and catch-up layouts', () => {
     state = snapshot({
       playback: playback(120, 30),
       nowPlaying: PROGRAMME,
@@ -241,17 +181,6 @@ describe('PlayerOsd', () => {
     expect(container.textContent).toContain('Programme 3');
     expect(container.querySelector('[data-seekbar]')).not.toBeNull();
     expect(container.querySelector('[data-resync]')).not.toBeNull();
-
-    state = snapshot({ playback: playback(120, 30), channel: null, vodTitle: 'Video 1' });
-    osd.render();
-    expect(container.querySelector('.osd-channel-name')?.textContent).toContain('Video 1');
-    expect(container.querySelector<HTMLElement>('.osd-progress-bar')?.style.width).toBe('25%');
-
-    state = { ...state, upNextSeconds: 5, upNext: { title: 'Video 2', detail: '', image: '', poster: true } };
-    osd.render();
-    expect(container.textContent).toContain('Video 2');
-    expect(container.querySelector('[data-next-play]')).not.toBeNull();
-    expect(container.querySelector('[data-next-cancel]')).not.toBeNull();
   });
 
   it('does not repeat an audio-track prefix already present in the name', () => {
@@ -357,17 +286,6 @@ describe('PlayerOsd', () => {
     expect(container.querySelector('.osd-message')).not.toBeNull();
   });
 
-  it('names the episode instead of a previous channel during reconnect', () => {
-    state = snapshot({ vodTitle: 'Series 1', vodDetail: 'S1 E2', reconnecting: true });
-    osd.updateMessage('Reconnecting');
-    osd.render();
-    expect(container.querySelector('.osd-message')).not.toBeNull();
-    expect(container.querySelector('.osd-channel-name')?.textContent).toBe('Series 1');
-    expect(container.querySelector('.osd-vod-detail')?.textContent).toBe('S1 E2');
-    expect(container.querySelector('.osd-channel-number')).toBeNull();
-    expect(container.querySelector('.osd-controls')).toBeNull();
-  });
-
   it('switches an open Live OSD to a movie file\'s seek bar once its length is known', () => {
     state = snapshot({ playback: playback(NaN, 0) });
     osd.show();
@@ -395,13 +313,13 @@ describe('PlayerOsd', () => {
   });
 
   it('marks a pending seek target with its time, jump, and preview tile', () => {
-    state = snapshot({ playback: playback(600, 60), vodTitle: 'Video 1' });
+    state = snapshot({ playback: playback(600, 60), movieFile: true });
     osd.show();
     expect(container.querySelector('[data-scrub]')).toBeNull();
 
     state = snapshot({
       playback: playback(600, 60),
-      vodTitle: 'Video 1',
+      movieFile: true,
       scrub: {
         fraction: 0.25,
         target: 150,
@@ -483,13 +401,13 @@ describe('PlayerOsd', () => {
       const shift = (fraction: number): string => {
         state = snapshot({
           playback: playback(600, 60),
-          vodTitle: 'Video 1',
+          movieFile: true,
           scrub: { fraction, target: fraction * 600, delta: 0, behindLive: null, thumbnail: null },
         });
         osd.refreshProgress();
         return container.querySelector<HTMLElement>('.osd-scrub-bubble')!.style.transform;
       };
-      state = snapshot({ playback: playback(600, 60), vodTitle: 'Video 1' });
+      state = snapshot({ playback: playback(600, 60), movieFile: true });
       osd.show();
       expect(shift(0.3)).toBe('translateX(-100px)');
       expect(shift(0.5)).toBe('translateX(-100px)');
@@ -525,7 +443,7 @@ describe('PlayerOsd', () => {
       let id = 0;
       vi.stubGlobal('requestAnimationFrame', (fn: FrameRequestCallback) => { frames.set(++id, fn); return id; });
       vi.stubGlobal('cancelAnimationFrame', (handle: number) => { frames.delete(handle); });
-      state = snapshot({ playback: playback(120), vodTitle: 'Video 1' });
+      state = snapshot({ playback: playback(120), movieFile: true });
       osd.show();
       const seekbar = container.querySelector('[data-seekbar]') as HTMLElement;
       seekbar.getBoundingClientRect = () => rect(100, 50, 400, 20);
@@ -557,7 +475,7 @@ describe('PlayerOsd', () => {
   });
 
   it('repeats a held seek, stops outside the OSD, and consumes the release click', () => {
-    state = snapshot({ vodTitle: 'Video 1', playback: playback(600, 60) });
+    state = snapshot({ movieFile: true, playback: playback(600, 60) });
     callbacks.onStep = vi.fn();
     state.stepRange = { min: 0, max: 600 };
     osd.show();
@@ -620,23 +538,6 @@ describe('PlayerOsd', () => {
       clientY: 20,
     }));
     expect(callbacks.onResync).toHaveBeenCalledOnce();
-
-    state = snapshot({
-      playback: playback(120, 30),
-      channel: null,
-      vodTitle: 'Video 2',
-      upNextSeconds: 5,
-      upNext: { title: 'Video 2', detail: '', image: '', poster: true },
-    });
-    osd.render();
-    const playNext = container.querySelector('[data-next-play]') as HTMLElement;
-    playNext.getBoundingClientRect = () => rect(50, 100, 80, 30);
-    container.dispatchEvent(new MouseEvent('click', {
-      bubbles: true,
-      clientX: 60,
-      clientY: 110,
-    }));
-    expect(callbacks.onPlayNext).toHaveBeenCalledOnce();
   });
 
   it('reuses keyed programme icons and removes failed URLs until cleared', () => {
@@ -665,177 +566,6 @@ describe('PlayerOsd', () => {
     osd.render();
     expect(container.querySelector('.osd-programme-icon')).not.toBeNull();
   });
-
-  it('shows Up next with its still, and starts the text at the edge without one', () => {
-    const upNext = { title: 'Series One', detail: 'S1 E2 · Episode Two', image: 'http://host/still', poster: false };
-    state = snapshot({ playback: playback(120, 30), channel: null, vodTitle: 'Series One — S1E2', upNextSeconds: 5, upNext });
-    osd.show();
-    const thumb = container.querySelector('.osd-next-episode-thumb');
-    expect(thumb?.getAttribute('src')).toBe('http://host/still');
-    expect(container.querySelector('.osd-next-episode-title')?.textContent).toBe('Series One');
-    expect(container.querySelector('.osd-vod-detail')?.textContent).toBe('S1 E2 · Episode Two');
-    expect(container.querySelector('.osd-next-episode')?.firstElementChild).toBe(thumb?.parentElement);
-
-    thumb?.dispatchEvent(new Event('error'));
-    expect(container.querySelector('.osd-next-episode-thumb')).toBeNull();
-    expect(container.querySelector('.osd-next-episode')?.firstElementChild?.className)
-      .toBe('osd-next-episode-body');
-
-    state = { ...state, upNext: { title: 'Movie Two', detail: '', image: '', poster: true } };
-    osd.render();
-    expect(container.querySelector('.osd-next-episode-thumb')).toBeNull();
-    expect(container.querySelector('.osd-vod-detail')).toBeNull();
-  });
-});
-
-describe('PlayerOsd program translation', () => {
-  let container: HTMLElement;
-  let state: PlayerOsdSnapshot;
-  let osd: PlayerOsd;
-
-  beforeEach(() => {
-    vi.useFakeTimers();
-    localStorage.clear();
-    StorageService.setLlmConfig(normalizeLlmConfig({ enabled: true, baseUrl: 'http://host/v1', model: 'm1' }));
-    translateProgram.mockReset();
-    translateProgram.mockResolvedValue({ title: 'Programm 1', description: 'Beschreibung 1' });
-    container = document.createElement('div');
-    container.innerHTML = '<div id="player-osd"></div>';
-    document.body.appendChild(container);
-    state = snapshot({ nowPlaying: PROGRAMME });
-    osd = new PlayerOsd(container, {
-      getSnapshot: () => state,
-      canAutoReveal: () => true,
-      canSeek: () => false,
-      onSeekFraction: vi.fn(),
-      onHoverFraction: vi.fn(),
-      onPauseToggle: vi.fn(),
-      onGoLive: vi.fn(),
-      onResync: vi.fn(),
-      onPlayNext: vi.fn(),
-      onCancelNext: vi.fn(),
-      onSkipEpisode: vi.fn(),
-    });
-  });
-
-  afterEach(() => {
-    resetProgramTranslationForTests();
-    vi.useRealTimers();
-    document.body.innerHTML = '';
-  });
-
-  it('omits the green AI translate button and makes toggleTranslation() a no-op (M6 declutter)', async () => {
-    state = snapshot({ nowPlaying: PROGRAMME, upcoming: { ...PROGRAMME, title: 'Programme 2' } });
-    osd.show();
-    expect(container.querySelector('[data-osd-translate]')).toBeNull();
-    expect(container.querySelector('.osd-translate')).toBeNull();
-    osd.toggleTranslation();
-    await vi.advanceTimersByTimeAsync(TRANSLATION_DWELL_MS);
-    expect(ProgramTranslation.active).toBe(false);
-    expect(translateProgram).not.toHaveBeenCalled();
-  });
-});
-
-describe('PlayerOsd episode skips', () => {
-  it('flanks play/pause with skips for an episode, disabled at the series\' ends', () => {
-    const container = document.createElement('div');
-    container.innerHTML = '<div id="player-osd"></div>';
-    document.body.appendChild(container);
-    let state = snapshot({ playback: playback(120, 30), channel: null, vodTitle: 'Video 1',
-      episodeNav: { previous: false, next: true } });
-    const onSkipEpisode = vi.fn();
-    const osd = new PlayerOsd(container, {
-      getSnapshot: () => state, canAutoReveal: () => true, canSeek: () => true,
-      onSeekFraction: vi.fn(), onHoverFraction: vi.fn(), onPauseToggle: vi.fn(), onGoLive: vi.fn(), onResync: vi.fn(),
-      onPlayNext: vi.fn(), onCancelNext: vi.fn(), onSkipEpisode,
-    });
-    osd.show();
-    const row = Array.from(container.querySelectorAll('.osd-transport > button')).map(b => b.getAttribute('data-key'));
-    expect(row).toEqual(['episode:-1', 'step:-1', 'playpause', 'step:1', 'episode:1']);
-    const previous = container.querySelector<HTMLElement>('[data-skip-episode="-1"]')!;
-    const next = container.querySelector<HTMLElement>('[data-skip-episode="1"]')!;
-    expect(previous.hasAttribute('disabled')).toBe(true);
-    expect(next.getAttribute('aria-label')).toBe('Next episode');
-
-    previous.getBoundingClientRect = () => rect(10, 10, 30, 30);
-    next.getBoundingClientRect = () => rect(90, 10, 30, 30);
-    container.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 20, clientY: 20 }));
-    expect(onSkipEpisode).not.toHaveBeenCalled();
-    container.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 100, clientY: 20 }));
-    expect(onSkipEpisode).toHaveBeenCalledWith(1);
-
-    state = { ...state, episodeNav: null };
-    osd.render();
-    expect(container.querySelector('[data-skip-episode]')).toBeNull();
-    container.remove();
-  });
-});
-
-describe('PlayerOsd VOD heading', () => {
-  it('puts an episode\'s "S1 E2 · Title" under its series, and a movie on one line', () => {
-    const container = document.createElement('div');
-    container.innerHTML = '<div id="player-osd"></div>';
-    document.body.appendChild(container);
-    let state = snapshot({ playback: playback(120, 30), channel: null,
-      vodTitle: 'Series One', vodDetail: 'S1 E2 · Episode Two' });
-    const osd = new PlayerOsd(container, {
-      getSnapshot: () => state, canAutoReveal: () => true, canSeek: () => true,
-      onSeekFraction: vi.fn(), onHoverFraction: vi.fn(), onPauseToggle: vi.fn(), onGoLive: vi.fn(), onResync: vi.fn(),
-      onPlayNext: vi.fn(), onCancelNext: vi.fn(), onSkipEpisode: vi.fn(),
-    });
-    osd.show();
-    expect(container.querySelector('.osd-channel-name')?.textContent).toBe('Series One');
-    expect(container.querySelector('.osd-channel + .osd-vod-detail')?.textContent).toBe('S1 E2 · Episode Two');
-    state = { ...state, vodTitle: 'Movie One', vodDetail: '' };
-    osd.render();
-    expect(container.querySelector('.osd-vod-detail')).toBeNull();
-    container.remove();
-  });
-});
-
-describe('upNextCard', () => {
-  const item = (over: Partial<VodQueueItem> = {}): VodQueueItem => ({
-    url: 'http://host/e2.mp4', title: 'Series One — S1E2 — Episode Two', poster: 'http://host/still',
-    accountId: 'x1', itemId: 'e2', kind: 'episode', subtitles: [], ...over,
-  });
-
-  it('heads a playing episode the way its up-next card does', () => {
-    const episode = item({
-      searchMeta: { season: 1, episode: 2 }, episodeTitle: 'Episode Two',
-      watchlistOwner: { kind: 'series', itemId: 's1', name: 'Series One' },
-    });
-    expect(vodHeading(episode)).toEqual({ title: 'Series One', detail: 'S1 E2 · Episode Two' });
-    expect(vodHeading(item({ kind: 'vod', title: 'Movie Two' }))).toEqual({ title: 'Movie Two', detail: '' });
-  });
-
-  it('recovers the episode title from the label of an item saved without it', () => {
-    const owner = { kind: 'series' as const, itemId: 's1', name: 'Series One' };
-    expect(vodHeading(item({ searchMeta: { season: 1, episode: 2 }, watchlistOwner: owner })).detail)
-      .toBe('S1 E2 · Episode Two');
-    expect(vodHeading(item({ title: 'Series One — S1E2', searchMeta: { season: 1, episode: 2 }, watchlistOwner: owner })).detail)
-      .toBe('S1 E2');
-  });
-
-  it('splits an episode into its series and "S1 E2 · Title"', () => {
-    expect(upNextCard(item({
-      searchMeta: { season: 1, episode: 2 }, episodeTitle: 'Episode Two',
-      watchlistOwner: { kind: 'series', itemId: 's1', name: 'Series One' },
-    }))).toEqual({ title: 'Series One', detail: 'S1 E2 · Episode Two', image: 'http://host/still', poster: false });
-    expect(upNextCard(item({
-      title: 'Series One — S1E2',
-      searchMeta: { season: 1, episode: 2 },
-      watchlistOwner: { kind: 'series', itemId: 's1', name: 'Series One' },
-    })).detail).toBe('S1 E2');
-  });
-
-  it('keeps the whole label of an item saved without its series name, and a movie\'s poster', () => {
-    expect(upNextCard(item({ watchlistOwner: { kind: 'series', itemId: 's1' } })))
-      .toEqual({ title: 'Series One — S1E2 — Episode Two', detail: '', image: 'http://host/still', poster: false });
-    expect(upNextCard(item({ kind: 'vod', title: 'Movie Two' })).poster).toBe(true);
-    expect(upNextCard(item({
-      poster: 'http://host/series', watchlistOwner: { kind: 'series', itemId: 's1', poster: 'http://host/series' },
-    })).poster).toBe(true);
-  });
 });
 
 describe('PlayerOsd control entry fallback', () => {
@@ -847,7 +577,6 @@ describe('PlayerOsd control entry fallback', () => {
     const osd = new PlayerOsd(container, {
       getSnapshot: () => state, canAutoReveal: () => true, canSeek: () => true,
       onSeekFraction: vi.fn(), onHoverFraction: vi.fn(), onPauseToggle: vi.fn(), onGoLive: vi.fn(), onResync: vi.fn(),
-      onPlayNext: vi.fn(), onCancelNext: vi.fn(), onSkipEpisode: vi.fn(),
     });
     const scope = Focus.register({ id: 'view.player', root: container, defaultKey: () => null });
     Focus.setBase(() => scope);
@@ -888,7 +617,7 @@ describe('PlayerOsd live programme chapter buttons', () => {
     const osd = new PlayerOsd(container, {
       getSnapshot: () => state, canAutoReveal: () => true, canSeek: () => true,
       onSeekFraction: vi.fn(), onHoverFraction: vi.fn(), onPauseToggle: vi.fn(), onGoLive: vi.fn(), onResync: vi.fn(),
-      onPlayNext: vi.fn(), onCancelNext: vi.fn(), onSkipEpisode: vi.fn(), onSkipProgram,
+      onSkipProgram,
     });
     const scope = Focus.register({ id: 'view.player', root: container, defaultKey: () => null });
     Focus.setBase(() => scope);
@@ -937,12 +666,6 @@ describe('PlayerOsd live programme chapter buttons', () => {
       osd.refreshProgress();
       expect(prevBtn.disabled).toBe(true);
       expect(scope.focusKey).toBe('playpause');
-
-      // Hidden when episodeNav is present.
-      state = { ...state, episodeNav: { previous: true, next: false } };
-      osd.render();
-      expect(container.querySelector('[data-program-step]')).toBeNull();
-      expect(container.querySelector('[data-skip-episode]')).not.toBeNull();
     } finally {
       Focus.uninstall();
       container.remove();

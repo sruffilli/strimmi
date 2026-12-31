@@ -1,5 +1,4 @@
 import { parseUrl } from '../compat';
-import { findSubtitleLanguage } from '../shared/subtitle-languages';
 
 export function objectValue(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -39,17 +38,4 @@ export function httpUrl(value: unknown, field: string): string {
 export function booleanValue(value: unknown, field: string): boolean {
   if (typeof value !== 'boolean') throw new Error(`Invalid ${field}`);
   return value;
-}
-
-export function subtitleLanguage(value: unknown): string {
-  if (value === '' || (typeof value === 'string' && findSubtitleLanguage(value)?.code === value)) return value;
-  throw new Error('Invalid preferred subtitle language');
-}
-
-/** Adds the http:// a typed LAN address usually leaves out, as the TV does. */
-export function completeHttpUrl(value: unknown): unknown {
-  if (typeof value !== 'string') return value;
-  const text = value.trim();
-  if (!text || /^[a-z][a-z0-9+.-]*:\/\//i.test(text)) return text;
-  return 'http://' + text;
 }

@@ -16,7 +16,6 @@ const PACKAGES = [
 
 const VENDORED_FILES = [
   ['licenses/SOURCES.txt', 'licenses/SOURCES.txt'],
-  ['licenses/ass-compiler.txt', 'licenses/ass-compiler.txt'],
   ['licenses/qrcode-generator.txt', 'licenses/qrcode-generator.txt'],
   ['licenses/twemoji.txt', 'licenses/twemoji.txt'],
   ['licenses/shaka-cml-cmcd.txt', 'node_modules/shaka-player/third_party/cml-cmcd/LICENSE'],

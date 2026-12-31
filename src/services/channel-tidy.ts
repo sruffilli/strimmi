@@ -6,7 +6,10 @@ import { statedGenre } from '../utils/group-genre';
 import type { Genre } from '../utils/group-genre-lexicon';
 import { LANGUAGE_CODES } from './subtitle-search/title-cleanup';
 import { foldChannelName, splitLetterNumberPlusTokens } from '../utils/unicode-text';
-import type { ProgramGenre } from './program-genre-ai';
+
+export type ProgramGenre =
+  | 'news' | 'sports' | 'movies' | 'series' | 'kids' | 'documentary' | 'entertainment'
+  | 'music' | 'lifestyle' | 'cooking' | 'culture' | 'religion' | 'shopping' | 'business';
 
 export interface TidyChannel {
   key: string;

@@ -187,32 +187,10 @@ describe('POST /pair', () => {
 describe('setup state', () => {
   const state = {
     playlists: [{ id: 'p1', name: 'Alpha', url: 'http://host/a.m3u' }],
-    xtreamAccounts: [{
-      id: 'x1',
-      name: 'host',
-      serverUrl: 'http://host',
-      username: 'u1',
-    }],
-    uploadedPlaylists: [{ id: 'u1', uploadId: 'upload-1', enabled: false }],
     manualEpgSources: [
       { url: 'http://host/epg.xml', playlistIds: ['p1'] },
       { url: 'http://host/epg-2.xml', playlistIds: [] },
     ],
-    onlineSubtitles: {
-      preferredLanguage: '',
-      subdlConfigured: true,
-      assrtConfigured: false,
-      opensubtitlesConfigured: true,
-      opensubtitlesApiKeyConfigured: true,
-      opensubtitlesPasswordConfigured: true,
-      opensubtitlesUsername: 'u2',
-    },
-    ai: {
-      baseUrl: 'http://host:8080/v1',
-      model: 'm1',
-      apiKeyConfigured: true,
-      extraHeadersConfigured: false,
-    },
   };
 
   it('accepts a loopback snapshot and returns it only with the setup token', async () => {
@@ -226,61 +204,6 @@ describe('setup state', () => {
     const get = await fetch(`${baseUrl}/setup-state?token=${setupToken}`);
     expect(get.status).toBe(200);
     expect(await get.json()).toEqual(state);
-  });
-
-  it('strips credential fields from snapshots', async () => {
-    const put = await fetch(`${baseUrl}/setup-state`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        ...state,
-        xtreamAccounts: [{ ...state.xtreamAccounts[0], password: 'p1' }],
-        onlineSubtitles: {
-          ...state.onlineSubtitles,
-          subdlApiKey: 'k1',
-          opensubtitlesPassword: 'p1',
-        },
-        ai: { ...state.ai, apiKey: 'k3', extraHeaders: 'api-key: k4' },
-      }),
-    });
-    expect(put.status).toBe(200);
-    const saved = await (await fetch(`${baseUrl}/setup-state?token=${setupToken}`)).json();
-    expect(saved).not.toHaveProperty('xtreamAccounts.0.password');
-    expect(saved).not.toHaveProperty('onlineSubtitles.subdlApiKey');
-    expect(saved).not.toHaveProperty('onlineSubtitles.opensubtitlesPassword');
-    expect(saved).not.toHaveProperty('ai.apiKey');
-    expect(saved).not.toHaveProperty('ai.extraHeaders');
-  });
-
-  it('keeps the rest of the snapshot when the AI server URL is invalid', async () => {
-    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const put = await fetch(`${baseUrl}/setup-state`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...state, ai: { ...state.ai, baseUrl: '192.168.1.5:11434/v1' } }),
-    });
-    expect(put.status).toBe(200);
-    const saved = await (await fetch(`${baseUrl}/setup-state?token=${setupToken}`)).json();
-    expect(saved.playlists).toEqual(state.playlists);
-    expect(saved.ai).toEqual({
-      baseUrl: '', model: '', apiKeyConfigured: false, extraHeadersConfigured: false,
-    });
-    expect(warn).toHaveBeenCalledWith('[setup]', expect.any(String), 'event=setup.ai_state.invalid',
-      'reason=Invalid_AI_server_URL');
-    warn.mockRestore();
-  });
-
-  it('defaults the AI state for an app that publishes none', async () => {
-    const { ai: _ai, ...older } = state;
-    const put = await fetch(`${baseUrl}/setup-state`, {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(older),
-    });
-    expect(put.status).toBe(200);
-    const saved = await (await fetch(`${baseUrl}/setup-state?token=${setupToken}`)).json();
-    expect(saved.ai).toEqual({ baseUrl: '', model: '', apiKeyConfigured: false, extraHeadersConfigured: false,
-    });
   });
 
   it('rejects duplicate program guide URLs in setup snapshots', async () => {
@@ -314,9 +237,6 @@ describe('setup actions', () => {
       type: 'playlist', name: 'Alpha', url: 'http://host/a.m3u',
     })).status).toBe(201);
     expect((await postAction({
-      type: 'xtream', serverUrl: 'http://host', username: 'u1', password: 'p1',
-    })).status).toBe(201);
-    expect((await postAction({
       type: 'manual-epg-sources',
       sources: [
         { url: 'http://host/epg.xml', playlistIds: ['p1'] },
@@ -329,26 +249,10 @@ describe('setup actions', () => {
     expect((await postAction({
       type: 'set-source-enabled', sourceId: 'u1', enabled: false,
     })).status).toBe(201);
-    expect((await postAction({
-      type: 'online-subtitles',
-      preferredLanguage: '',
-      subdlApiKey: 'k1',
-      opensubtitles: { apiKey: 'k2', username: 'u2', password: 'p2' },
-    })).status).toBe(201);
-    expect((await postAction({
-      type: 'ai', baseUrl: 'http://host:8080/v1', model: 'm1', apiKey: ' k3 ',
-    })).status).toBe(201);
 
     const actions = await (await fetch(`${baseUrl}/setup-actions`)).json();
     expect(actions).toEqual([
       { id: expect.any(Number), type: 'playlist', name: 'Alpha', url: 'http://host/a.m3u' },
-      {
-        id: expect.any(Number),
-        type: 'xtream',
-        serverUrl: 'http://host',
-        username: 'u1',
-        password: 'p1',
-      },
       {
         id: expect.any(Number),
         type: 'manual-epg-sources',
@@ -363,20 +267,6 @@ describe('setup actions', () => {
         type: 'set-source-enabled',
         sourceId: 'u1',
         enabled: false,
-      },
-      {
-        id: expect.any(Number),
-        type: 'online-subtitles',
-        preferredLanguage: '',
-        subdlApiKey: 'k1',
-        opensubtitles: { apiKey: 'k2', username: 'u2', password: 'p2' },
-      },
-      {
-        id: expect.any(Number),
-        type: 'ai',
-        baseUrl: 'http://host:8080/v1',
-        model: 'm1',
-        apiKey: 'k3',
       },
     ]);
   });
@@ -396,19 +286,7 @@ describe('setup actions', () => {
 
   it('validates setup action fields and URL protocols', async () => {
     expect((await postAction({
-      type: 'xtream', serverUrl: 'file:///tmp/a', username: 'u1', password: 'p1',
-    })).status).toBe(400);
-    expect((await postAction({
       type: 'playlist', name: 'Alpha', url: '',
-    })).status).toBe(400);
-    expect((await postAction({
-      type: 'online-subtitles',
-      preferredLanguage: 'invalid',
-    })).status).toBe(400);
-    expect((await postAction({
-      type: 'online-subtitles',
-      preferredLanguage: '',
-      opensubtitles: {},
     })).status).toBe(400);
     expect((await postAction({
       type: 'set-source-enabled',
@@ -416,25 +294,20 @@ describe('setup actions', () => {
       enabled: 'false',
     })).status).toBe(400);
     expect((await postAction({
-      type: 'ai', baseUrl: '', model: 'm'.repeat(201),
-    })).status).toBe(400);
-    expect((await postAction({
-      type: 'ai', baseUrl: 'file:///tmp/a', model: 'm1',
-    })).status).toBe(400);
-  });
-
-  it('completes a scheme-less AI server address like the TV does', async () => {
-    expect((await postAction({
-      type: 'ai', baseUrl: 'localhost:11434/v1', model: 'm1',
-    })).status).toBe(201);
-    const actions = await (await fetch(`${baseUrl}/setup-actions`)).json();
-    expect(actions[actions.length - 1]).toMatchObject({ type: 'ai', baseUrl: 'http://localhost:11434/v1' });
-    expect((await postAction({
       type: 'manual-epg-sources',
       sources: [
         { url: 'http://host/epg.xml', playlistIds: ['p1'] },
         { url: 'http://host/epg.xml', playlistIds: ['x1'] },
       ],
+    })).status).toBe(400);
+    expect((await postAction({
+      type: 'xtream', serverUrl: 'http://host', username: 'u1', password: 'p1',
+    })).status).toBe(400);
+    expect((await postAction({
+      type: 'online-subtitles', preferredLanguage: '',
+    })).status).toBe(400);
+    expect((await postAction({
+      type: 'ai', baseUrl: 'http://host:8080/v1', model: 'm1',
     })).status).toBe(400);
   });
 

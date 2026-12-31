@@ -4,8 +4,7 @@ import { isPackedEpgRecord, type PackedEpgFilter } from '../services/epg-cache-c
 import { withHeldValue, type HeldWriteRequest, type HeldWriteResult } from '../services/held-records';
 import { serializedBytes } from '../utils/serialized-bytes';
 import { chunkedPlaylistWrites, playlistChannelsBytes } from '../services/playlist-chunks';
-import { catalogChunkMeta } from '../services/catalog-chunks';
-import { CACHE_META_STORE, CATALOG_STORE, EPG_STORE, PLAYLIST_STORE, SEARCH_INDEX_STORE } from '../services/idb-schema';
+import { CATALOG_STORE, EPG_STORE, PLAYLIST_STORE, SEARCH_INDEX_STORE } from '../services/idb-schema';
 import { SearchCacheError, type CacheWrite, type SearchCacheReader } from './search-cache-reader';
 import { buildSourceIndex, sourceIndexCandidate, sourceIndexRecord, type SourceIndex } from './search-source-index';
 import { createLogger } from '../utils/logger';
@@ -151,9 +150,6 @@ export async function writeHeldValue(
   const [first, ...rest] = request.writes;
   if (!held || !first) return 'missing';
   const value = withHeldValue(first.value, request.field, held.read());
-  if (first.store === CATALOG_STORE && rest[0]?.store === CACHE_META_STORE) {
-    rest[0] = { store: CACHE_META_STORE, value: catalogChunkMeta(rest[0].value, value) };
-  }
   const writes: CacheWrite[] = request.chunkKeyPath
     ? chunkedPlaylistWrites(first.store, value, request.chunkKeyPath, held.playlistBlocks)
     : [{ store: first.store, value }];

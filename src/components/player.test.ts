@@ -35,13 +35,11 @@ vi.mock('../services/storage-service', () => ({
   StorageService: {
     getVodProxy: vi.fn(() => false),
     getLastChannel: vi.fn(() => null), setLastChannel: vi.fn(),
-    getLlmConfig: vi.fn(() => ({ enabled: false })),
     getSubtitlePref: vi.fn(), setSubtitlePref: vi.fn(),
     getAudioPref: vi.fn(), setAudioPref: vi.fn(),
     setResume: vi.fn(), clearResume: vi.fn(), setCatalogMark: vi.fn(), getResumeList: vi.fn(() => []), getResume: vi.fn(() => null),
     setResumePoint: vi.fn(() => false),
     removeWatchlist: vi.fn(),
-    getPickedOnlineSub: vi.fn(), setPickedOnlineSub: vi.fn(),
     setCatchupProgress: vi.fn(), getCatchupProgress: vi.fn(), clearCatchupProgress: vi.fn(),
     getChannelResume: vi.fn(() => null), setChannelResume: vi.fn(),
     touchRecentlyWatchedLive: vi.fn(),
@@ -65,9 +63,6 @@ vi.mock('../services/storage-service', () => ({
   },
 }));
 vi.mock('./toast', () => ({ showToast: vi.fn() }));
-vi.mock('../services/subtitle-search/subtitle-search-service', () => ({
-  subtitleSearchService: { isAvailable: () => false },
-}));
 
 import { Player } from './player';
 import { PlayerPipeline } from './player-pipeline';
@@ -557,13 +552,12 @@ describe('Player catch-up seeking', () => {
     expect(button().getAttribute('aria-label')).toBe(t('player.pause'));
   });
 
-  it('only offers selectable tracks or subtitle search in the OSD', () => {
+  it('only offers selectable tracks in the OSD', () => {
     const first = { index: 0, label: 'Track 1', active: true };
     const second = { index: 1, label: 'Track 2', active: false };
     const unavailable = { ...second, available: false };
     const audio = vi.spyOn(player, 'getAudioTracks').mockReturnValue([first, unavailable]);
     const subtitles = vi.spyOn(player, 'getSubtitleTracks').mockReturnValue([unavailable]);
-    const search = vi.spyOn(player, 'subtitleSearchAvailable').mockReturnValue(false);
     const shortcut = (name: string) => container.querySelector<HTMLButtonElement>(`[data-osd-menu="${name}"]`)!;
     player.showOSD();
     expect(shortcut('audio').disabled).toBe(true);
@@ -574,9 +568,8 @@ describe('Player catch-up seeking', () => {
     expect(shortcut('audio').disabled).toBe(false);
     expect(shortcut('subtitles').disabled).toBe(false);
     subtitles.mockReturnValue([]);
-    search.mockReturnValue(true);
     player.refreshOsd();
-    expect(shortcut('subtitles').disabled).toBe(false);
+    expect(shortcut('subtitles').disabled).toBe(true);
   });
 
   it('renders a seek bar showing the playback position and total', () => {
@@ -876,10 +869,6 @@ describe('Player Rewind and Fast-forward', () => {
 
 describe('Player catch-up pause/play', () => {
   beforeEach(() => player.play(0, CATCHUP)); // catch-up → OSD shown, finite duration
-
-  it('does not offer playback speed for native HLS catch-up', () => {
-    expect(player.getPlaybackRateState()).toEqual({ available: false, rate: 1 });
-  });
 
   it('renders a play/pause control', () => {
     expect(container.querySelector('[data-playpause]')).not.toBeNull();
@@ -3975,21 +3964,6 @@ describe('Player native subtitle retry', () => {
     video.dispatchEvent(new Event('playing'));
 
     expect(apply).toHaveBeenCalledOnce();
-  });
-});
-
-describe('Player native playback-rate retry', () => {
-  it('re-applies the selected speed as the native pipeline becomes playable', () => {
-    const reapply = vi.fn();
-    const internals = player as unknown as {
-      playbackRate: { reapply: () => void };
-    };
-    internals.playbackRate.reapply = reapply;
-
-    video.dispatchEvent(new Event('canplay'));
-    video.dispatchEvent(new Event('playing'));
-
-    expect(reapply).toHaveBeenCalledTimes(2);
   });
 });
 

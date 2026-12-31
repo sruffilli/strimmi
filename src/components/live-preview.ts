@@ -25,7 +25,6 @@ import {
   VOLUME_MUTED_ICON,
 } from './icons';
 import { liveBadge } from './live-badge';
-import { liveSource, ProgramTranslation, programTitle, programView } from './program-translation';
 import type { Player } from './player';
 import { PlayerPresentation } from './player-presentation';
 import { showToast } from './toast';
@@ -70,8 +69,6 @@ export class LivePreview {
   private channelKey = '';
   private channelAvailable = true;
   private retainedUpload: Channel | null = null;
-  // What airs now, then next, as the last render showed them.
-  private shownPrograms: Array<Programme | null> = [];
 
   constructor(
     private readonly container: HTMLElement,
@@ -84,9 +81,6 @@ export class LivePreview {
       () => options.player.getAspectRatio(),
     );
     options.player.onAspectRatioChange(() => this.presentation.refresh());
-    ProgramTranslation.subscribe(() => {
-      if (this.state) this.render();
-    });
     container.setAttribute('data-self-activate', '');
     container.addEventListener('nav:hover', event => {
       const target = event.target;
@@ -351,7 +345,6 @@ export class LivePreview {
     else this.presentation.refresh();
     if (this.state) {
       this.fitPrograms();
-      this.gatherTranslations();
     }
   }
 
@@ -359,8 +352,6 @@ export class LivePreview {
     this.state = state;
     if (!state) {
       this.control = null;
-      this.shownPrograms = [];
-      this.options.channelList.showPreviewTranslations([]);
       hide(this.container);
       this.stopRefreshTimer();
       return;
@@ -546,7 +537,7 @@ export class LivePreview {
     return `${formatTime(program.start)}\u2013${formatTime(program.stop)}`;
   }
 
-  private renderUpcoming(upcoming: Programme[], now: Date, channel: Channel): Safe {
+  private renderUpcoming(upcoming: Programme[], now: Date): Safe {
     let previousDay = displayDayKey(now);
     const tomorrow = displayDayKey(addDisplayDays(now, 1));
     return html`${upcoming.map(item => {
@@ -561,7 +552,7 @@ export class LivePreview {
           </div>` : ''}
         <div class="live-preview-program"
              data-key="program:${item.start.getTime()}:${item.stop.getTime()}">
-          <time>${this.programTimeRange(item)}</time><span>${programTitle(programView(liveSource(channel), item))}</span>
+          <time>${this.programTimeRange(item)}</time><span>${item.title}</span>
         </div>`;
     })}`;
   }
@@ -583,9 +574,7 @@ export class LivePreview {
       ? Math.max(0, Math.ceil((program.stop.getTime() - now.getTime()) / 60000)) : 0;
     const favorite = this.options.isFavorite(state.channel);
     const muteLabel = t(state.muted ? 'preview.unmute' : 'preview.mute');
-    const source = liveSource(state.channel);
-    this.shownPrograms = [program, ...upcoming];
-    const title = program ? programTitle(programView(source, program)) : '';
+    const title = program ? program.title : '';
     const message = state.status === 'loading' ? t('common.loading')
       : state.status === 'buffering' ? t('preview.connecting')
       : state.status === 'error' ? state.failure ?? t('player.streamError') : '';
@@ -638,26 +627,11 @@ export class LivePreview {
         ${upcoming.length ? html`
           <div class="live-preview-upcoming">
             <h3>${t('player.upNext')}</h3>
-            ${this.renderUpcoming(upcoming, now, state.channel)}
+            ${this.renderUpcoming(upcoming, now)}
           </div>` : program ? html`<p class="live-preview-empty">${t('preview.noUpcoming')}</p>` : ''}
       </div>
     `);
     this.fitPrograms();
-    this.gatherTranslations();
-  }
-
-  // What airs now and the next programs that fit show translated while
-  // translation is on; Live sends them with its rows.
-  private gatherTranslations(): void {
-    const state = this.state;
-    if (!state) return;
-    const source = liveSource(state.channel);
-    const [program, ...upcoming] = this.shownPrograms;
-    const rows = this.container.querySelectorAll<HTMLElement>('.live-preview-upcoming .live-preview-program');
-    const shown = [program, ...upcoming.filter((_, i) => rows[i] && rows[i].style.display !== 'none')];
-    this.options.channelList.showPreviewTranslations(shown
-      .filter((text): text is Programme => !!text && !!text.title.trim())
-      .map(text => ({ source, text })));
   }
 
   private fitPrograms(): void {

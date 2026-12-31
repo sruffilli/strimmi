@@ -7,7 +7,6 @@ const mocks = vi.hoisted(() => ({
   reserve: vi.fn(),
   settle: vi.fn(),
   playlistListeners: [] as Array<() => void>,
-  catalogListeners: [] as Array<(key: string) => void>,
   epgListeners: [] as Array<() => void>,
 }));
 
@@ -20,12 +19,6 @@ vi.mock('./idb-cache', () => ({
   settleSearchIndex: mocks.settle,
   onPlaylistCacheWritten: (listener: () => void) => {
     mocks.playlistListeners.push(listener);
-    return () => undefined;
-  },
-}));
-vi.mock('./xtream-catalog', () => ({
-  onCatalogListWritten: (listener: (key: string) => void) => {
-    mocks.catalogListeners.push(listener);
     return () => undefined;
   },
 }));
@@ -408,21 +401,16 @@ describe('SearchIndexPrewarmer', () => {
     }
   });
 
-  it('re-indexes after a playlist, guide, or Search catalog cache write', async () => {
+  it('re-indexes after a playlist or guide cache write', async () => {
     mocks.playlistListeners.length = 0;
-    mocks.catalogListeners.length = 0;
     mocks.epgListeners.length = 0;
     const prewarm = new SearchIndexPrewarmer(() => [SOURCE]);
     prewarm.watchSourceWrites();
     mocks.playlistListeners.forEach(listener => listener());
     await flushIdle();
-    mocks.catalogListeners.forEach(listener => listener('x1|vod_categories'));
-    await flushIdle();
-    mocks.catalogListeners.forEach(listener => listener(SOURCE.key));
-    await flushIdle();
     mocks.epgListeners.forEach(listener => listener());
     await flushIdle();
     expect(logged(vi.mocked(console.log), 'search.index.prewarm.completed')
-      .map(line => /reason=(\w+)/.exec(line)![1])).toEqual(['playlist', 'catalog', 'epg']);
+      .map(line => /reason=(\w+)/.exec(line)![1])).toEqual(['playlist', 'epg']);
   });
 });

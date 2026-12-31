@@ -11,8 +11,42 @@ import { baseName, compactChannelName, compactName, untaggedBaseName } from '../
 import { matchesCatalogCategory } from '../utils/catalog-items';
 import { liveProtectionTest, type LiveProtection } from '../utils/live-protection';
 import { cleanSearchTitle } from '../services/subtitle-search/title-cleanup';
-import { interleave, namesByCount } from '../services/ask-search/execute';
-import { inWindows } from '../services/ask-search/time-window';
+
+function namesByCount(values: Iterable<string>): string[] {
+  const counts = new Map<string, number>();
+  for (const raw of values) {
+    const value = raw.trim();
+    if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
+  }
+  return Array.from(counts.keys()).sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0));
+}
+
+function interleave<T>(lists: T[][], limit: number): T[] {
+  const merged: T[] = [];
+  const seen = new Set<T>();
+  for (let rank = 0; merged.length < limit; rank++) {
+    let any = false;
+    for (const list of lists) {
+      if (rank >= list.length) continue;
+      any = true;
+      const item = list[rank];
+      if (!seen.has(item)) {
+        seen.add(item);
+        merged.push(item);
+        if (merged.length >= limit) break;
+      }
+    }
+    if (!any) break;
+  }
+  return merged;
+}
+
+function inWindows(windows: Array<[number, number]>, start: number, stop: number): boolean {
+  for (const [from, to] of windows) {
+    if (start < to && stop > from) return true;
+  }
+  return false;
+}
 import type { ProgrammeList } from './programme-search-index';
 import { runLookupOf } from './search-cache-documents';
 import type { CachedChannelSource } from './search-guide-match';

@@ -1,10 +1,4 @@
 import { CONFIG } from '../config';
-import { PageBlockCache } from './paged-data-source';
-import {
-  catalogChunkMeta, catalogChunkRange, catalogListBytes, joinCatalogRecord, putCatalogRecord,
-  categoryKey, chunkableCatalogKey, chunkCatalog, movieCatalogKey, storedCatalogChunkBytes, wholeCatalogKey,
-} from './catalog-chunks';
-import { catalogGenres } from '../utils/catalog-genres';
 import { catchupStringSharer } from '../utils/catchup-strings';
 import { channelRows, LIVE_BLOCK_SIZE, packChannels, plainChannel } from './live-channel-block';
 import type { Channel, EpgSource, ParsedEpg } from '../types';
@@ -470,8 +464,7 @@ function entryMeta(
     ...(store === CATALOG_STORE ? { format: CACHE_FORMAT.catalog } : {}),
     ...(state ? { state } : {}),
   };
-  return store === CATALOG_STORE && typeof record.chunkCount === 'number'
-    ? catalogChunkMeta(meta, { key, chunkCount: record.chunkCount }) : meta;
+  return meta;
 }
 
 function isCacheEntryMeta(value: unknown): value is CacheEntryMeta {
@@ -530,10 +523,6 @@ function recordBytes(store: CacheStore, record: StoredRecord): number {
         + playlistChannelsBytes(payload.channels);
     }
   }
-  if (store === CATALOG_STORE && typeof record.key === 'string' && chunkCatalog(record.key, record.data)) {
-    return serializedBytes({ ...record, data: null }) - JSON_NULL_BYTES
-      + catalogListBytes(record.data, movieCatalogKey(record.key));
-  }
   return serializedBytes(record);
 }
 
@@ -550,9 +539,6 @@ function recordForWrite(
     lastAccessedAt: raw.timestamp,
     byteSize: 0,
   };
-  if (store === CATALOG_STORE && categoryKey(raw.key) && chunkCatalog(raw.key, raw.data)) {
-    normalized.genres = catalogGenres(raw.data);
-  }
   // The worker already measured a held value; walking it here would stall.
   normalized.byteSize = held
     ? serializedBytes(withHeldValue(normalized, held.field, null)) - JSON_NULL_BYTES + held.bytes
@@ -575,37 +561,9 @@ async function readRaw(store: CacheStore, key: IDBValidKey): Promise<StoredRecor
   try {
     let raw: Record<string, unknown> | null | undefined;
     if (SEARCH_SOURCE_STORES.includes(store) && !await ensureMetadata()) return null;
-    if (store === CATALOG_STORE && categoryKey(key)) {
-      const records = db.transaction(CATALOG_STORE, 'readonly').objectStore(CATALOG_STORE);
-      const flat = await requestResult<Record<string, unknown> | undefined>(records.get(key));
-      if (flat) {
-        raw = joinCatalogRecord(key, flat, []);
-      } else {
-        // A cold miss or a small flat hit never needs a range scan.
-        if (!(await readEntryMeta(store, key))?.chunkCount) return null;
-        const chunks = db.transaction(CATALOG_STORE, 'readonly').objectStore(CATALOG_STORE);
-        raw = joinCatalogRecord(key, undefined, await requestResult(chunks.getAll(catalogChunkRange(key, IDBKeyRange))));
-      }
-      if (!raw) {
-        await discardBrokenCatalog(key);
-        throw new Error('Invalid category cache record');
-      }
-    } else if (store === CATALOG_STORE && wholeCatalogKey(key)) {
-      const records = db.transaction(CATALOG_STORE, 'readonly').objectStore(CATALOG_STORE);
-      const [record, chunks] = await Promise.all([
-        requestResult<Record<string, unknown> | undefined>(records.get(key)),
-        requestResult(records.getAll(catalogChunkRange(key, IDBKeyRange))),
-      ]);
-      raw = joinCatalogRecord(key, record, chunks);
-      if (!raw && (record || chunks.length || (await readEntryMeta(store, key))?.chunkCount)) {
-        await discardBrokenCatalog(key);
-        throw new Error('Incomplete catalog cache record');
-      }
-    } else {
-      raw = await requestResult<Record<string, unknown> | undefined>(
-        db.transaction(store, 'readonly').objectStore(store).get(key),
-      );
-    }
+    raw = await requestResult<Record<string, unknown> | undefined>(
+      db.transaction(store, 'readonly').objectStore(store).get(key),
+    );
     if (!raw) return null;
     if (!isStoredRecord(store, raw)) {
       discardInvalidRecord(store, key);
@@ -706,18 +664,14 @@ async function rebuildMetadata(db: IDBDatabase): Promise<void> {
         || (storeName === PLAYLIST_STORE && key !== PLAYLIST_CACHE_KEY
           && !(typeof key === 'string' && key.startsWith(`${PLAYLIST_CACHE_KEY}#`)))) {
         cursor.delete();
-      } else if ((storeName === PLAYLIST_STORE && isPlaylistChunkKey(key))
-        || (storeName === CATALOG_STORE && Array.isArray(key) && key[1] !== -1)) {
-        const head = Array.isArray(key) ? String(key[0]) : String(key).split('#')[0];
+      } else if (storeName === PLAYLIST_STORE && isPlaylistChunkKey(key)) {
+        const head = String(key).split('#')[0];
         const id = entryMetaId(storeName, head);
-        const bytes = storeName === CATALOG_STORE
-          ? storedCatalogChunkBytes(cursor.value) : serializedBytes(cursor.value.channels);
+        const bytes = serializedBytes(cursor.value.channels);
         chunkBytes.set(id, (chunkBytes.get(id) ?? 0) + bytes);
       } else if (isStoredRecord(storeName, cursor.value)) {
-        const logicalKey = storeName === CATALOG_STORE && Array.isArray(key) ? String(key[0]) : key;
-        const entry = entryMeta(storeName, logicalKey, cursor.value);
-        entry.byteSize = storeName === CATALOG_STORE && Array.isArray(key)
-          ? storedCatalogChunkBytes(cursor.value) : serializedBytes({ ...cursor.value, byteSize: 0 });
+        const entry = entryMeta(storeName, key, cursor.value);
+        entry.byteSize = serializedBytes({ ...cursor.value, byteSize: 0 });
         if (storeName === PLAYLIST_STORE && playlistChunkInfo(cursor.value.data)) {
           const { chunkCount, channelCount, ...data } = cursor.value.data as CachedPlaylistPayload;
           entry.byteSize = serializedBytes({ ...cursor.value, data: { ...data, channels: null }, byteSize: 0 })
@@ -1005,8 +959,6 @@ function deleteRecord(store: IDBObjectStore, key: IDBValidKey): void {
   if (store.name === PLAYLIST_STORE && typeof key === 'string') {
     const [lower, upper] = playlistChunkRange(key);
     store.delete(IDBKeyRange.bound(lower, upper));
-  } else if (store.name === CATALOG_STORE && chunkableCatalogKey(key)) {
-    store.delete(catalogChunkRange(key, IDBKeyRange));
   }
 }
 
@@ -1088,12 +1040,7 @@ async function removeUnusableRecord(store: CacheStore, key: IDBValidKey): Promis
     if (!db || !await ensureMetadata()) return;
     // A refresh queued before cleanup may already have replaced this record.
     const records = db.transaction(store, 'readonly').objectStore(store);
-    const [flat, head] = await Promise.all([
-      requestResult<Record<string, unknown> | undefined>(records.get(key)),
-      store === CATALOG_STORE && chunkableCatalogKey(key)
-        ? requestResult<Record<string, unknown> | undefined>(records.get([key, -1])) : undefined,
-    ]);
-    const current = flat ?? head;
+    const current = await requestResult<Record<string, unknown> | undefined>(records.get(key));
     if (!current) return;
     if (isStoredRecord(store, current) && (store !== EPG_STORE || isPackedEpgRecord(current))
       && (SEARCH_SOURCE_STORES.includes(store) || current.expiresAt === null || current.expiresAt > Date.now())) return;
@@ -1228,8 +1175,7 @@ async function commitRecord(
   if (slot) {
     const held = slot.record;
     let maxBytes = 0;
-    if (withIndex && (store === PLAYLIST_STORE || store === EPG_STORE
-      || (store === CATALOG_STORE && wholeCatalogKey(key)))) {
+    if (withIndex && (store === PLAYLIST_STORE || store === EPG_STORE || store === CATALOG_STORE)) {
       const estimate = await cachedStorageEstimate();
       const budget = cacheBudget(estimate, metadata);
       let room = budget === null ? Infinity : budget - Math.max(0, metadata.total.bytes + deltaBytes);
@@ -1270,18 +1216,15 @@ async function commitRecord(
         if (write.deleteRange) records.delete(IDBKeyRange.bound(write.deleteRange[0], write.deleteRange[1]));
         if (write.value) records.put(write.value);
       }
-    } else if (store === CATALOG_STORE) {
-      putCatalogRecord(records, record, IDBKeyRange, wholeCatalogKey(key) || !!previous?.chunkCount);
     } else {
       records.put(record);
     }
     const entry = entryMeta(store, key, record);
-    accounting.put(store === CATALOG_STORE ? catalogChunkMeta(entry, record) : entry);
+    accounting.put(entry);
     for (const value of meta) accounting.put(value);
     for (const value of marker) accounting.put(value);
     if (companion) {
-      if (store === CATALOG_STORE) putCatalogRecord(records, companion.record, IDBKeyRange);
-      else records.put(companion.record);
+      records.put(companion.record);
       accounting.put(entryMeta(store, companionKey!, companion.record));
     }
   } catch (error) {
@@ -1775,11 +1718,7 @@ export async function discardBrokenCatalog(
       if (!await recheckRange(db)) return;
     } else {
       const store = db.transaction(CATALOG_STORE, 'readonly').objectStore(CATALOG_STORE);
-      const [flat, parts] = await Promise.all([
-        requestResult<Record<string, unknown> | undefined>(store.get(key)),
-        requestResult(store.getAll(catalogChunkRange(key, IDBKeyRange))),
-      ]);
-      if (joinCatalogRecord(key, flat, parts)) return;
+      if (await requestResult<Record<string, unknown> | undefined>(store.get(key))) return;
     }
     await removeEntry(db, CATALOG_STORE, key, entry);
   });
@@ -1795,25 +1734,10 @@ export function reportCatalogEvictionFailure(error: unknown): void {
   );
 }
 
-async function readCatalogMetadata(key: string, checkChunks = false): Promise<CacheEntryMeta | null> {
+async function readCatalogMetadata(key: string): Promise<CacheEntryMeta | null> {
   try {
     if (!await ensureMetadata()) return null;
-    if (!checkChunks) return await readEntryMeta(CATALOG_STORE, key);
-    const db = await openDb();
-    if (!db) return null;
-    // One snapshot, so a refresh cannot commit between the entry and its count.
-    const tx = db.transaction([META_STORE, CATALOG_STORE], 'readonly');
-    const [raw, count] = await Promise.all([
-      requestResult<unknown>(tx.objectStore(META_STORE).get(entryMetaId(CATALOG_STORE, key))),
-      requestResult(tx.objectStore(CATALOG_STORE).count(catalogChunkRange(key, IDBKeyRange))),
-    ]);
-    const meta = entryMetaOf(raw);
-    if (meta?.chunkCount !== undefined && count !== meta.chunkCount + 1) {
-      // The cleanup rechecks under the write queue; this read answers now.
-      void discardBrokenCatalog(key, meta.timestamp).catch(reportCatalogEvictionFailure);
-      return null;
-    }
-    return meta;
+    return await readEntryMeta(CATALOG_STORE, key);
   } catch (error) {
     log.warn(
       'Catalog metadata read failed',
@@ -1850,7 +1774,7 @@ export function touchCatalog(key: string, timestamp: number): void {
 }
 
 export async function getCachedCatalogMetadata(key: string): Promise<CachedCatalogMetadata | null> {
-  const metadata = await readCatalogMetadata(key, true);
+  const metadata = await readCatalogMetadata(key);
   if (metadata?.timestamp === undefined) return null;
   // The worker reads the record by reference, so this read is its use.
   touchCatalog(key, metadata.timestamp);
@@ -1993,9 +1917,6 @@ export function setCachedCatalogState(
 
 let catalogGeneration = 0;
 let pendingCatalogClears = 0;
-export const catalogBlocks = new PageBlockCache<unknown>(
-  CONFIG.XTREAM.PAGE_CACHE_MAX_BLOCKS, CONFIG.XTREAM.PAGE_CACHE_MAX_BYTES,
-);
 
 // Bumped on every clear so an in-flight background refresh can tell its
 // response predates the clear and must not repopulate the store.
@@ -2010,7 +1931,6 @@ export function isCatalogClearing(): boolean {
 async function enqueueCatalogClear(operation: () => Promise<void>): Promise<void> {
   catalogGeneration++;
   pendingCatalogClears++;
-  catalogBlocks.clear();
   try {
     await enqueueMutation(operation);
   } finally {

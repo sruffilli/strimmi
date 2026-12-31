@@ -10,7 +10,6 @@ import type {
   SubtitleOption,
   SubtitlePref,
   SubtitleTrackOption,
-  TranslationLanguageOption,
   VodPlayback,
 } from '../types';
 import { StorageService } from '../services/storage-service';
@@ -211,22 +210,6 @@ export class PlayerTracks {
     this.subtitleOffsetS = StorageService.getSubtitleOffset(this.preferenceKey());
     this.applySubtitleOffset();
   }
-
-  subtitleSearchAvailable(): boolean {
-    return false;
-  }
-
-  subtitleTranslationLabel(): string | null {
-    return null;
-  }
-
-  subtitleTranslationLanguages(): TranslationLanguageOption[] | null {
-    return null;
-  }
-
-  translateSubtitles(_target?: string): void {}
-
-  async openSubtitleSearch(): Promise<void> {}
 
   /**
    * Normalized audio renditions of the active stream — from hls.js in the desktop

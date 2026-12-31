@@ -79,15 +79,6 @@ describe('StorageService IndexedDB migration', () => {
     localStorage.setItem('iptv_quality_picks', JSON.stringify({ ch1: 'tier:720:3000000', ch2: 'bad' }));
     localStorage.setItem('iptv_resume', JSON.stringify({ 'x1|vod|10': resume }));
     localStorage.setItem('iptv_watchlist', JSON.stringify({ 'x1|vod|10': watch }));
-    localStorage.setItem('iptv_online_sub_picks', JSON.stringify({
-      'x1|vod|10': {
-        providerId: 'subdl',
-        id: 'sub1',
-        name: 'Track 1',
-        lang: 'l1',
-        format: 'srt',
-      },
-    }));
     localStorage.setItem('iptv_catchup_progress', JSON.stringify({
       'ch1|5000': catchup,
     }));
@@ -136,7 +127,6 @@ describe('StorageService IndexedDB migration', () => {
       'quality_picks',
       'resume',
       'watchlist',
-      'online_sub_picks',
       'catchup_progress',
       'recently_watched_live',
     ]) {

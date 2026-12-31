@@ -17,11 +17,6 @@ import type {
   XtreamLiveStreamsResponse,
   XtreamServerClock,
 } from '../services/xtream-client';
-import type {
-  XtreamCatalogStreamChunk,
-  XtreamCatalogStreamRequest,
-  XtreamCatalogStreamResponse,
-} from '../services/xtream-catalog-stream';
 import type { HeldWriteResult } from '../services/held-records';
 import type { HeldEpgMatchRequest, HeldValueWriteRequest } from './held-values';
 import type { TidyChannel, TidySuggestion } from '../services/channel-tidy';
@@ -667,15 +662,6 @@ export interface AppWorkerTasks {
     request: { token: string };
     response: void;
   };
-  'xtream.catalog-stream': {
-    request: XtreamCatalogStreamRequest;
-    response: XtreamCatalogStreamResponse;
-    chunk: XtreamCatalogStreamChunk;
-  };
-  'xtream.catalog-stream.cancel': {
-    request: { token: string };
-    response: void;
-  };
   'cache.write-held': {
     request: HeldValueWriteRequest;
     response: HeldWriteResult;
@@ -695,10 +681,6 @@ export interface AppWorkerTasks {
   'search.index': {
     request: SearchIndexRequest;
     response: SearchIndexResponse;
-  };
-  'catalog.members': {
-    request: CatalogMembersRequest;
-    response: CatalogMembersResponse | null;
   };
   'search.query': {
     request: SearchQueryRequest;
@@ -723,10 +705,6 @@ export interface AppWorkerTasks {
   'search.channels': {
     request: SearchChannelsRequest;
     response: SearchChannelsResponse | null;
-  };
-  'search.catalog': {
-    request: SearchCatalogRequest;
-    response: SearchCatalogResponse | null;
   };
   'cache.adopt-held': {
     // state: the list's completeness, which the record the worker keeps carries as a cached one does.

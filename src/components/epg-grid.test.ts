@@ -96,22 +96,10 @@ const { storageMock } = vi.hoisted(() => ({
     getCatchupProgressList: vi.fn((): CatchupProgressEntry[] => []),
     clearCatchupProgress: vi.fn(),
     getGuideLayout: vi.fn((): GuideLayout => 'schedule'),
-    getLlmConfig: vi.fn((): { enabled: boolean; baseUrl?: string; model?: string } => ({ enabled: false })),
-    getCustomThemes: vi.fn(() => []),
     getTheme: vi.fn(() => 'midnight'),
-    getThemeCss: vi.fn(() => ''),
-    setThemeCss: vi.fn(),
   },
 }));
 vi.mock('../services/storage-service', () => ({ StorageService: storageMock }));
-const { translatePrograms } = vi.hoisted(() => ({
-  translatePrograms: vi.fn((items: Array<{ title: string; description: string }>) =>
-    Promise.resolve(items.map(text => ({ text })))),
-}));
-vi.mock('../services/epg-translation', async importOriginal => ({
-  ...await importOriginal<typeof import('../services/epg-translation')>(),
-  translatePrograms,
-}));
 const { workerMock } = vi.hoisted(() => ({ workerMock: { failIndexes: false } }));
 vi.mock('../workers/app-worker-client', async () => {
   const { ScopedSearchIndex } = await import('../workers/scoped-search-index');
@@ -134,15 +122,12 @@ import { EpgGrid } from './epg-grid';
 import { LiveDvrRegistry } from '../services/live-dvr-registry';
 import { TimelineView } from './epg-timeline-view';
 import { ChannelLogoLoader } from './channel-logo-loader';
-import { installCustomThemes } from '../services/theme-service';
 import { Focus } from '../navigation/focus-scope';
 import { setInputMode } from '../navigation/input-mode';
 import { CONFIG } from '../config';
 import { bindChannelKey, channelKey } from '../utils/channel';
 import { ParentalControlService } from '../services/parental-control';
 import { installEdgeScroll } from '../navigation/edge-scroll';
-import { LlmService } from '../services/llm/llm-service';
-import { ProgramTranslation, resetProgramTranslationForTests, TRANSLATION_DWELL_MS } from './program-translation';
 import { scopeId } from '../test/scope-id';
 
 const Y = 2024, M = 5, D = 15; // Sat Jun 15 2024, 12:00 local = "now"
@@ -829,49 +814,6 @@ describe('EpgGrid timeline layout', () => {
     grid.handleAction('down');
     expect(draw).not.toHaveBeenCalled();
     expect(style).not.toHaveBeenCalled();
-
-    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600);
-    grid.handleAction('down');
-    expect(draw).toHaveBeenCalledOnce();
-  });
-
-  it('reads the timeline font again when a custom theme changes under the same id', () => {
-    const style = vi.spyOn(TimelineView.prototype, 'setStyle');
-    grid.render();
-    style.mockClear();
-    grid.render();
-    expect(style).not.toHaveBeenCalled();
-    installCustomThemes();
-    grid.render();
-    expect(style).toHaveBeenCalledOnce();
-  });
-
-  it('keeps the row the wheel moved to while the pointer only jitters', () => {
-    vi.advanceTimersByTime(1000);
-    Focus.pointer(1100, 90);
-    fire('nav:wheel', { deltaY: 100 });
-    expect(focusedChannel()).toBe('Chan B');
-
-    fire('nav:pointermove', { clientX: 1104, clientY: 94 });
-    expect(focusedChannel()).toBe('Chan B');
-
-    fire('nav:pointermove', { clientX: 1150, clientY: 90 });
-    expect(focusedChannel()).toBe('Chan A');
-  });
-
-  it('drops the OK hint while the search box has the caret, and shows it once the caret leaves', () => {
-    const hint = () => container.querySelector('.epg-hero .epg-hero-hint')?.textContent ?? '';
-    expect(hint()).toContain('Watch now');
-    const input = container.querySelector<HTMLInputElement>('.epg-search-input')!;
-    input.focus();
-    expect(hint()).toBe('');
-
-    fire('nav:pointermove', { clientX: 1100, clientY: 90 });
-    expect(detail()).toContain('Afternoon');
-    expect(hint()).toBe('');
-
-    input.blur();
-    expect(hint()).toContain('Set reminder');
   });
 
   it('red leaves the search box after the pointer moved the timeline under its caret', () => {
@@ -1432,37 +1374,6 @@ describe('EpgGrid timeline layout', () => {
     Focus.pop(modal);
 
     expect(focusedChannel()).toBe('Chan A');
-  });
-});
-
-describe('EpgGrid program translation (M6 declutter)', () => {
-  let ready: ReturnType<typeof vi.spyOn>;
-
-  beforeEach(() => {
-    resetProgramTranslationForTests();
-    vi.restoreAllMocks();
-    Focus.uninstall();
-    grid = new EpgGrid(container, onSelect, undefined, onManageReminders);
-    Focus.setBase(() => grid.focusScope);
-    ready = vi.spyOn(LlmService, 'isReady').mockReturnValue(true);
-    storageMock.getLlmConfig.mockReturnValue({ enabled: true, baseUrl: 'http://host/v1', model: 'm1' });
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
-  });
-
-  afterEach(() => {
-    resetProgramTranslationForTests();
-    ready.mockRestore();
-    storageMock.getLlmConfig.mockReturnValue({ enabled: false });
-  });
-
-  it('omits the AI translate hint in the hero and ignores Green', async () => {
-    grid.render(true);
-    expect(container.querySelector('[data-epg-translate]')).toBeNull();
-    expect(container.querySelector('.epg-hint-translate')).toBeNull();
-    grid.handleAction('green');
-    await vi.advanceTimersByTimeAsync(TRANSLATION_DWELL_MS);
-    expect(ProgramTranslation.active).toBe(false);
-    expect(translatePrograms).not.toHaveBeenCalled();
   });
 });
 

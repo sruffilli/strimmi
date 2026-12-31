@@ -3,7 +3,6 @@ import { SpatialNav, isFocusMove } from '../navigation/spatial-nav';
 import { Focus, type FocusScope } from '../navigation/focus-scope';
 import { InputMode } from '../navigation/input-mode';
 import { fontScale, html, raw, type Safe } from '../utils/dom';
-import { liveSource, programTitle, programView } from './program-translation';
 import { channelLockBadge } from './parental-badge';
 import { PosterTiles } from './poster-tiles';
 import { morph } from '../utils/morph';
@@ -704,7 +703,7 @@ export class Search {
     const epgId = EpgService.loaded ? EpgService.findChannelId(ch, true) : null;
     const nowPlaying = epgId ? EpgService.getNowPlaying(epgId) : null;
     const progressPct = nowPlaying ? Math.round(getProgress(nowPlaying.start, nowPlaying.stop) * 100) : 0;
-    const nowTitle = nowPlaying ? programTitle(programView(liveSource(ch), nowPlaying)) : '';
+    const nowTitle = nowPlaying ? nowPlaying.title : '';
     return html`
       <div class="catalog-tile search-channel-tile" data-focusable data-key="ch:${String(idx)}"
            data-focus-id="${channelFocusId(ch)}"
@@ -939,8 +938,6 @@ export class Search {
     const now = Date.now();
     const state = programme.stop.getTime() <= now ? 'past' : programme.start.getTime() > now ? 'future' : 'live';
     const day = formatDayLabel(programme.start);
-    // [M6 declutter] Xtream archive lookup removed from Search; keep Live-DVR
-    // replay + reminders + live tune.
     const action = state === 'live'
       ? t('search.liveNow')
       : state === 'future'
@@ -954,7 +951,7 @@ export class Search {
            data-focus-id="${programFocusId(result)}" data-program-index="${String(index)}">
         <div class="search-program-time">${day.weekday} ${day.date}<br>${formatTime(programme.start)}</div>
         <div class="search-program-body">
-          <div class="search-program-title">${programTitle(programView(liveSource(channel), programme))}</div>
+          <div class="search-program-title">${programme.title}</div>
           <div class="search-program-channel">${channel.name}${programGenreText(programme)}</div>
         </div>
         <div class="search-program-action">${action}</div>

@@ -1,4 +1,4 @@
-import { expect, CONFIG, liveLoaded, routeFakeAi, type Page } from '../helpers';
+import { expect, CONFIG, liveLoaded, type Page } from '../helpers';
 import { channelPlaylist } from '../fixtures/live';
 import { hover } from '../navigation-helpers';
 import { CONFIRMATION, channelKey, confirmationShown, openTab, seedM3u, type Screen } from './shared';
@@ -273,9 +273,6 @@ export const liveScreens: Screen[] = [
     ...CONFIRMATION,
     name: 'Live tidy-up Find with AI confirmation',
     scope: 'prompt.channel-tidy',
-    async seed(page) {
-      await routeFakeAi(page, () => ({ names: [], genres: [], same: [] }));
-    },
     async open(page) {
       await openEdit(page);
       await hover(page.locator('#view-channels [data-tidy-action]'));
@@ -294,13 +291,11 @@ export const liveScreens: Screen[] = [
     cross: [],
     followScroll: true,
     async seed(page) {
-      // Names the rules clean, so the list scrolls; an AI puts Find with AI
-      // beside Apply all likely.
+      // Names the rules clean, so the list scrolls.
       const playlist = channelPlaylist(40, { name: (i) => `Ch ${i} HD` });
       await page.route('**/get.php*', (r) => r.fulfill({
         status: 200, contentType: 'application/x-mpegurl', body: playlist,
       }));
-      await routeFakeAi(page, () => ({ names: [], genres: [], same: [] }));
     },
     async open(page) {
       await openEdit(page);
@@ -320,13 +315,10 @@ export const liveScreens: Screen[] = [
     cross: [],
     followScroll: true,
     async seed(page) {
-      // Clean names in their own groups: nothing to suggest, so only Find
-      // with AI and Done.
       const playlist = channelPlaylist(6);
       await page.route('**/get.php*', (r) => r.fulfill({
         status: 200, contentType: 'application/x-mpegurl', body: playlist,
       }));
-      await routeFakeAi(page, () => ({ names: [], genres: [], same: [] }));
     },
     async open(page) {
       await openEdit(page);

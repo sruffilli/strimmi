@@ -4,7 +4,6 @@ import { test as base, expect, type Locator, type Page } from '@playwright/test'
 import { postTargetApis, removeApis } from '../scripts/chromium-53-simulation.mjs';
 import { E2E_ENV } from '../playwright.config';
 import { CONFIG } from '../src/config';
-import { capabilitySignature, normalizeLlmConfig } from '../src/services/llm/config';
 
 export { expect, type Page };
 
@@ -762,49 +761,6 @@ export async function scrollAndRender(scroller: Locator, top: number): Promise<v
     // Already there, or nothing to scroll: no scroll event will come.
     if (el.scrollTop === before) resolve();
   }), top);
-}
-
-// The stored AI settings for the fake server at http://ai.test/v1, with its
-// capabilities already detected so no request probes them first.
-export function fakeAiConfig(overrides: Record<string, unknown> = {}): string {
-  const config = normalizeLlmConfig({ enabled: true, baseUrl: 'http://ai.test/v1', model: 'm1', ...overrides });
-  return JSON.stringify({ ...config, capabilities: {
-    signature: capabilitySignature(config), structured: 'json_schema', effort: '',
-    thinkingFields: false, maxCompletionTokens: false, maxOutputTokens: 0, checkedAt: Date.now(),
-  } });
-}
-
-export interface FakeAiServer {
-  // The user message of every chat request, in order.
-  sent: string[];
-}
-
-// Turns AI features on against a fake OpenAI-compatible server at
-// http://ai.test/v1 that answers each request with `reply(userMessage)`,
-// or fails with `status` when it returns a number; a promise holds the reply.
-// A string reply is sent as the message text itself, as a subtitle
-// translation expects; anything else is sent as JSON.
-export async function routeFakeAi(
-  page: Page,
-  reply: (user: string) => unknown,
-): Promise<FakeAiServer> {
-  await page.addInitScript((config) => {
-    localStorage.setItem('iptv_llm', config);
-  }, fakeAiConfig());
-  const server: FakeAiServer = { sent: [] };
-  await page.route('http://ai.test/v1/chat/completions', async (route) => {
-    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    const body = JSON.parse(route.request().postData() || '{}') as { messages: Array<{ role: string; content: string }> };
-    const user = body.messages.find(m => m.role === 'user')?.content || '';
-    server.sent.push(user);
-    const answer = await reply(user);
-    if (typeof answer === 'number') return route.fulfill({ status: answer, headers: cors, body: '{}' });
-    return route.fulfill({ status: 200, headers: cors, contentType: 'application/json',
-      body: JSON.stringify({ choices: [{ message: {
-        content: typeof answer === 'string' ? answer : JSON.stringify(answer) } }] }) });
-  });
-  return server;
 }
 
 // The parsed-playlist write is deferred, so wait for it before ageing it.

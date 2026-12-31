@@ -12,7 +12,6 @@ import {
   clearCachedPlaylist,
   clearCachedStreamMimes,
   clearCachedChannelHealth,
-  discardBrokenCatalog,
   flushCacheWrites,
   getCacheUsage,
   getCachedCatalog,
@@ -58,7 +57,6 @@ import { IdbSearchCacheReader } from '../workers/search-cache-reader';
 import { holdBatches, holdValue, measureHeldValue, releaseHeldValue, writeHeldValue } from '../workers/held-values';
 import { holdRecord, type HeldWriteRequest, type HeldWriteResult } from './held-records';
 import { serializedBytes } from '../utils/serialized-bytes';
-import { CATALOG_CHUNK_SIZE } from './catalog-chunks';
 import { CACHE_FORMAT, cacheEntryMetaId } from './idb-schema';
 import { isPackedEpg, packEpg, packEpgFilter } from './epg-cache-codec';
 import { PLAYLIST_CHUNK_SIZE, PLAYLIST_FIRST_CHUNK_SIZE, playlistChunkKey } from './playlist-chunks';
@@ -517,9 +515,9 @@ describe('idb-cache', () => {
     expect(await fresh.getCachedEpg(url)).toMatchObject({ timestamp: 1000 });
   });
 
-  it('counts a split catalog once after rebuilding metadata and evicts all its parts', async () => {
+  it('counts a flat catalog once after rebuilding metadata and evicts it under quota', async () => {
     const key = 'x1|vod_all';
-    await setCachedCatalog(key, Array.from({ length: CATALOG_CHUNK_SIZE + 1 }, (_, id) => ({ id })));
+    await setCachedCatalog(key, Array.from({ length: 2000 }, (_, id) => ({ id })));
     const bytes = (await getCacheUsage()).categories.catalog.bytes;
     const db = (await openPersistenceDb())!;
     const tx = db.transaction(CACHE_META_STORE, 'readwrite');
@@ -1981,162 +1979,6 @@ describe('idb-cache', () => {
       return counter;
     }
 
-    it('reads a held catalog as one list and removes its chunks on a shorter page write', async () => {
-      const key = 'x1|vod_all';
-      const items = Array.from({ length: CATALOG_CHUNK_SIZE + 1 }, (_, id) => ({ id }));
-      const held = holdInWorker(items);
-      const timestamp = await setCachedCatalog(key, items, null);
-      expect(held.write).toHaveBeenCalledTimes(1);
-      const db = (await openPersistenceDb())!;
-      const keys = () => requestResult(db.transaction(CATALOG_STORE).objectStore(CATALOG_STORE).getAllKeys());
-      expect(await keys()).toEqual([[key, -1], [key, 0], [key, 1]]);
-      const meta = await requestResult(db.transaction(CACHE_META_STORE).objectStore(CACHE_META_STORE)
-        .get(`entry:catalog-cache:${key}`));
-      expect(meta).toMatchObject({ timestamp, format: CACHE_FORMAT.catalog, chunkCount: 2 });
-      expect(await getCachedCatalogMetadata(key)).toMatchObject({ timestamp });
-      const reader = new IdbSearchCacheReader(indexedDB);
-      const ref = { store: CATALOG_STORE, key };
-      expect(await reader.count(ref, 5000)).toBe(1);
-      expect((await reader.read(ref, 5000))?.data).toEqual(items);
-      expect(await getCachedCatalog(key)).toMatchObject({ timestamp, data: items });
-      expect((await getCacheUsage()).categories.catalog.entries).toBe(1);
-      await setCachedCatalog(key, list(), null);
-      expect(await keys()).toEqual([key]);
-      expect((await reader.read(ref, 5000))?.data).toEqual(list());
-    });
-
-    it('rejects an incomplete catalog in both readers and rolls back failed replacements', async () => {
-      const key = 'x1|series_all';
-      const items = Array.from({ length: CATALOG_CHUNK_SIZE + 1 }, (_, id) => ({ id }));
-      await setCachedCatalog(key, items, null);
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      try {
-        expect(await setCachedCatalog(key, [...items, { invalid: () => 0 }], null)).toBeNull();
-      } finally {
-        warn.mockRestore();
-      }
-      expect((await getCachedCatalog(key))?.data).toEqual(items);
-      const tx = (await openPersistenceDb())!.transaction(CATALOG_STORE, 'readwrite');
-      tx.objectStore(CATALOG_STORE).delete([key, 0]);
-      await transactionDone(tx);
-      expect(await new IdbSearchCacheReader(indexedDB).read({ store: CATALOG_STORE, key }, 5000)).toBeNull();
-      expect(await getCachedCatalogMetadata(key)).toBeNull();
-      expect(await getCachedCatalog(key)).toBeNull();
-      expect((await getCacheUsage()).categories.catalog.entries).toBe(0);
-      await setCachedCatalog(key, list());
-      expect((await getCachedCatalog(key))?.data).toEqual(list());
-    });
-
-    it('discards mixed versions but preserves a replacement queued before cleanup', async () => {
-      const key = 'x1|vod_all';
-      const items = Array.from({ length: CATALOG_CHUNK_SIZE + 1 }, (_, id) => ({ id }));
-      const timestamp = await setCachedCatalog(key, items, null);
-      const db = (await openPersistenceDb())!;
-      const tx = db.transaction(CATALOG_STORE, 'readwrite');
-      tx.objectStore(CATALOG_STORE).put({ key: [key, 1], timestamp: 0, items: [{}] });
-      await transactionDone(tx);
-      await discardBrokenCatalog(key, timestamp!);
-      expect(await getCachedCatalogMetadata(key)).toBeNull();
-      const writing = setCachedCatalog(key, items, null);
-      await discardBrokenCatalog(key, timestamp!);
-      expect(await getCachedCatalogMetadata(key)).toMatchObject({ timestamp: await writing });
-    });
-
-    it('reads catalog metadata and its chunk count from one snapshot while a refresh commits', async () => {
-      const key = 'x1|vod_all';
-      const items = Array.from({ length: CATALOG_CHUNK_SIZE + 1 }, (_, id) => ({ id }));
-      const first = (await setCachedCatalog(key, items, null))!;
-      const db = (await openPersistenceDb())!;
-      const meta = await requestResult(db.transaction(CACHE_META_STORE).objectStore(CACHE_META_STORE)
-        .get(`entry:catalog-cache:${key}`));
-      const head = await requestResult(db.transaction(CATALOG_STORE).objectStore(CATALOG_STORE).get([key, -1]));
-      const refreshed = first + 1;
-      let pending = true;
-      const transaction = IDBDatabase.prototype.transaction;
-      const spy = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
-        this: IDBDatabase, ...args: Parameters<IDBDatabase['transaction']>
-      ) {
-        const [stores, mode] = args;
-        if (pending && mode === 'readonly'
-          && (stores === CATALOG_STORE || (Array.isArray(stores) && stores.includes(CATALOG_STORE)))) {
-          pending = false;
-          // A refresh with one more chunk commits before the parts are counted.
-          const tx = transaction.call(this, [CATALOG_STORE, CACHE_META_STORE], 'readwrite');
-          const records = tx.objectStore(CATALOG_STORE);
-          records.put({ ...head, timestamp: refreshed, chunkSize: 1, chunkCount: 3, itemCount: 3 });
-          for (let i = 0; i < 3; i++) records.put({
-            key: [key, i], format: head.format, writeId: head.writeId, timestamp: refreshed, items: [{ id: i }],
-          });
-          tx.objectStore(CACHE_META_STORE).put({ ...meta, timestamp: refreshed, chunkCount: 3 });
-        }
-        return transaction.apply(this, args);
-      });
-      try {
-        expect(await getCachedCatalogMetadata(key)).toMatchObject({ timestamp: refreshed });
-      } finally {
-        spy.mockRestore();
-      }
-      expect(await getCachedCatalog(key)).toMatchObject({
-        timestamp: refreshed, data: [{ id: 0 }, { id: 1 }, { id: 2 }],
-      });
-    });
-
-    it('answers a broken catalog metadata read without waiting for queued writes', async () => {
-      const key = 'x1|vod_all';
-      await setCachedCatalog(key, Array.from({ length: CATALOG_CHUNK_SIZE + 1 }, (_, id) => ({ id })), null);
-      const db = (await openPersistenceDb())!;
-      const tx = db.transaction(CATALOG_STORE, 'readwrite');
-      tx.objectStore(CATALOG_STORE).delete([key, 0]);
-      await transactionDone(tx);
-      let finish: (result: HeldWriteResult) => void = () => undefined;
-      const blocked = list();
-      const write = vi.fn(() => new Promise<HeldWriteResult>((resolve) => { finish = resolve; }));
-      holdRecord(blocked, { bytes: serializedBytes(blocked), write, release: () => undefined });
-      const writing = setCachedCatalog('x1|held', blocked, null);
-      try {
-        await vi.waitFor(() => expect(write).toHaveBeenCalled());
-        const read = getCachedCatalogMetadata(key);
-        const late = new Promise(resolve => setTimeout(() => resolve('blocked'), 100));
-        expect(await Promise.race([read, late])).toBeNull();
-      } finally {
-        finish('written');
-        await writing;
-        await flushCacheWrites();
-      }
-      const parts = await requestResult(db.transaction(CATALOG_STORE).objectStore(CATALOG_STORE)
-        .count(IDBKeyRange.bound([key, -1], [key, Infinity])));
-      expect(parts).toBe(0);
-    });
-
-    it('logs a failed cleanup of a broken catalog found by a metadata read', async () => {
-      const key = 'x1|vod_all';
-      await setCachedCatalog(key, Array.from({ length: CATALOG_CHUNK_SIZE + 1 }, (_, id) => ({ id })), null);
-      const db = (await openPersistenceDb())!;
-      const tx = db.transaction(CATALOG_STORE, 'readwrite');
-      tx.objectStore(CATALOG_STORE).delete([key, 0]);
-      await transactionDone(tx);
-      const failure = new Error('cleanup failed');
-      const transaction = IDBDatabase.prototype.transaction;
-      const spy = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
-        this: IDBDatabase, ...args: Parameters<IDBDatabase['transaction']>
-      ) {
-        if (args[0] === CACHE_META_STORE && args[1] === 'readonly') throw failure;
-        return transaction.apply(this, args);
-      });
-      const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-      try {
-        expect(await getCachedCatalogMetadata(key)).toBeNull();
-        await flushCacheWrites();
-        expect(warn).toHaveBeenCalledExactlyOnceWith(
-          '[CacheStorage]', 'Cache eviction failed', 'event=persistence.cache.eviction.failed',
-          'operation=evict', 'category=catalog', failure,
-        );
-      } finally {
-        spy.mockRestore();
-        warn.mockRestore();
-      }
-    });
-
     it('is written there, with no list sent back and the accounting of a page write', async () => {
       await setCachedCatalog('x1|page', list(), null);
       const items = list();
@@ -2755,7 +2597,7 @@ describe('idb-cache', () => {
         await setCachedPlaylist([channel('ch1')], []);
         await setCachedEpg(guide, { channels: {}, programmes: {} }, null, 1, null);
         await setCachedStreamMime('http://host/live', 'video/mp2t');
-        await setCachedCatalog('x1|series_all', Array.from({ length: CATALOG_CHUNK_SIZE + 1 }, (_, i) => i));
+        await setCachedCatalog('x1|series_all', Array.from({ length: 200 }, (_, i) => i));
         const movie = candidate('x1|vod_all', MiB);
         const epg = { key: `epg-cache|${guide}|1|v1`, prefix: `epg-cache|${guide}|`, bytes: 2 * MiB };
         for (const entry of [movie, epg]) {

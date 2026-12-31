@@ -1,4 +1,4 @@
-import { dismissPlayerOsd, routeFakeAi, type Page } from '../helpers';
+import { dismissPlayerOsd, type Page } from '../helpers';
 import { hover, playIntoUpNext, seedOsdPlayback, seedUpNext } from '../navigation-helpers';
 import { TAB_BAR, type Surface, clickAt, clickStill, enterDetail, openTab, pressRemote, waitShown } from './shared';
 
@@ -284,9 +284,6 @@ export const playerFuzzSurfaces: Record<string, Surface> = {
     scope: 'player.menu:translate',
     shows: row('__subs_translate_pick__'),
     from: FROM, player: true, needs: [],
-    async seed(page) {
-      await routeFakeAi(page, () => ({}));
-    },
     enter: enterTranslate, avoid: [],
   },
 };

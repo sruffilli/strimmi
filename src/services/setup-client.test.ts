@@ -9,15 +9,6 @@ const { storage } = vi.hoisted(() => ({
     setPlaylists: vi.fn(() => true),
     getManualEpgSources: vi.fn(() => []),
     setManualEpgSources: vi.fn(() => true),
-    getOnlineSubtitleConfig: vi.fn(() => ({
-      preferredLanguage: '',
-      subdl: { apiKey: '' },
-      assrt: { apiKey: '' },
-      opensubtitles: { apiKey: '', username: '', password: '' },
-    })),
-    setOnlineSubtitleConfig: vi.fn(() => true),
-    getLlmConfig: vi.fn(() => ({ baseUrl: '', model: '', apiKey: '', extraHeaders: '' })),
-    setLlmConfig: vi.fn(() => true),
   },
 }));
 vi.mock('./storage-service', () => ({ StorageService: storage }));

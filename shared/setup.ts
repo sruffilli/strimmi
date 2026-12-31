@@ -8,25 +8,8 @@ export interface ServiceInfo {
   setupUrl: string;
   manualUrl: string;
   pairingCode: string;
-  // Absolute upload storage path on the device, for debugging.
+  // Absolute runtime data path on the device, for debugging.
   dataDir?: string;
-}
-
-export interface OnlineSubtitleState {
-  preferredLanguage: string;
-  subdlConfigured: boolean;
-  assrtConfigured: boolean;
-  opensubtitlesConfigured: boolean;
-  opensubtitlesApiKeyConfigured: boolean;
-  opensubtitlesPasswordConfigured: boolean;
-  opensubtitlesUsername: string;
-}
-
-export interface AiState {
-  baseUrl: string;
-  model: string;
-  apiKeyConfigured: boolean;
-  extraHeadersConfigured: boolean;
 }
 
 export interface ManualEpgSource {
@@ -37,49 +20,13 @@ export interface ManualEpgSource {
 
 export interface SetupState {
   playlists: Array<{ id: string; name: string; url: string; enabled?: boolean }>;
-  xtreamAccounts: Array<{
-    id: string;
-    name: string;
-    serverUrl: string;
-    username: string;
-    enabled?: boolean;
-  }>;
-  uploadedPlaylists: Array<{
-    id: string;
-    uploadId: string;
-    enabled?: boolean;
-  }>;
   manualEpgSources: ManualEpgSource[];
-  onlineSubtitles: OnlineSubtitleState;
-  ai: AiState;
-}
-
-export interface OpenSubtitlesCredentials {
-  apiKey?: string;
-  username?: string;
-  password?: string;
 }
 
 export type SetupActionPayload =
   | { type: 'playlist'; name: string; url: string }
-  | { type: 'xtream'; serverUrl: string; username: string; password: string }
   | { type: 'manual-epg-sources'; sources: ManualEpgSource[] }
   | { type: 'remove-source'; sourceId: string }
-  | { type: 'set-source-enabled'; sourceId: string; enabled: boolean }
-  | {
-      type: 'online-subtitles';
-      preferredLanguage: string;
-      subdlApiKey?: string;
-      assrtApiKey?: string;
-      opensubtitles?: OpenSubtitlesCredentials | null;
-    }
-  | {
-      type: 'ai';
-      baseUrl: string;
-      model: string;
-      // Omitted keeps the TV's value; an empty string clears it.
-      apiKey?: string;
-      extraHeaders?: string;
-    };
+  | { type: 'set-source-enabled'; sourceId: string; enabled: boolean };
 
 export type SetupAction = SetupActionPayload & { id: number };

@@ -3,7 +3,6 @@ import {
   cacheEntryMetaId, indexBelongsTo,
 } from '../services/idb-schema';
 import { isPackedEpgRecord } from '../services/epg-cache-codec';
-import { catalogChunkRange, chunkableCatalogKey, joinCatalogRecord, putCatalogRecord } from '../services/catalog-chunks';
 import {
   joinPlaylistRecord,
   playlistChunkInfo,
@@ -111,16 +110,11 @@ export class IdbSearchCacheReader implements SearchCacheReader {
       if (chunked) {
         const [lower, upper] = playlistChunkRange(record.key);
         chunks = store.getAll(this.keyRange!.bound(lower, upper));
-      } else if (record.store === CATALOG_STORE && chunkableCatalogKey(record.key) && this.keyRange) {
-        chunks = store.getAll(catalogChunkRange(record.key, this.keyRange));
       }
       return head;
     }, (result) => {
       const parts = chunks as IDBRequest | null;
       const head = result && typeof result === 'object' ? result as CachedRecord : undefined;
-      if (record.store === CATALOG_STORE && chunkableCatalogKey(record.key)) {
-        return joinCatalogRecord(record.key, head, parts && !parts.error ? parts.result as unknown[] : []);
-      }
       if (!head) return null;
       if (record.store === EPG_STORE && !isPackedEpgRecord(head)) return null;
       if ((record.store === CATALOG_STORE || (record.store === CACHE_META_STORE
@@ -131,15 +125,9 @@ export class IdbSearchCacheReader implements SearchCacheReader {
   }
 
   count(record: SearchCacheKey, timeoutMs: number): Promise<number> {
-    let split: IDBRequest<number> | undefined;
     return this.run([record.store], 'readonly', timeoutMs, (tx) => {
-      const store = tx.objectStore(record.store);
-      if (record.store === CATALOG_STORE && chunkableCatalogKey(record.key)) split = store.count([record.key, -1]);
-      return store.count(record.key);
-    }, (result) => {
-      if (split?.result) return 1;
-      return typeof result === 'number' ? result : 0;
-    });
+      return tx.objectStore(record.store).count(record.key);
+    }, (result) => (typeof result === 'number' ? result : 0));
   }
 
   write(store: string, value: CachedRecord, timeoutMs: number): Promise<void> {
@@ -148,8 +136,7 @@ export class IdbSearchCacheReader implements SearchCacheReader {
 
   /** Puts every value in one transaction, so all of them land or none does. */
   writeAll(writes: CacheWrite[], timeoutMs: number): Promise<void> {
-    if (!this.keyRange && writes.some(write => write.replaceIndexPrefix
-      || (write.store === CATALOG_STORE && chunkableCatalogKey(write.value?.key)))) {
+    if (!this.keyRange && writes.some(write => write.replaceIndexPrefix)) {
       return Promise.reject(new SearchCacheError('range_unavailable'));
     }
     const stores = writes.map(write => write.store).filter((store, i, all) => all.indexOf(store) === i);
@@ -166,9 +153,7 @@ export class IdbSearchCacheReader implements SearchCacheReader {
             last = replaceIndex(tx, this.keyRange, write.replaceIndexPrefix, write.value);
             continue;
           }
-          last = write.store === CATALOG_STORE && this.keyRange
-            ? putCatalogRecord(store, write.value, this.keyRange)
-            : store.put(write.value);
+          last = store.put(write.value);
         }
       }
       return last as IDBRequest;

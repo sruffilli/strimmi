@@ -2,7 +2,6 @@ import type {
   Action,
   NumberEvent,
   CatchupInfo,
-  CatchupProgressEntry,
   Channel,
   ChannelGroupId,
   ChannelScope,
@@ -18,8 +17,7 @@ import { PlaylistService } from '../services/playlist-service';
 import { EpgService } from '../services/epg-service';
 import { RecentlyWatchedService } from '../services/recently-watched';
 import { StorageService } from '../services/storage-service';
-import { catchupProgramme, findCatchupProgress, isSameCatchupProgramme } from '../utils/catchup-progress';
-import { themeRevision } from '../services/theme-service';
+import { catchupProgramme, findCatchupProgress } from '../utils/catchup-progress';
 import { ReminderService } from '../services/reminder-service';
 import { XtreamArchiveService } from '../services/xtream-archive';
 import { LiveDvrRegistry } from '../services/live-dvr-registry';
@@ -31,7 +29,6 @@ import { showToast } from './toast';
 import {
   formatTime,
   formatDayLabel,
-  displayDayKey,
   displayTzRevision,
   startOfDisplayDay,
   addDisplayDays,
@@ -51,8 +48,7 @@ import { rankByName } from '../utils/channel-search';
 import { CONFIG } from '../config';
 import { bellIcon, CHEVRON_LEFT_ICON, CHEVRON_RIGHT_ICON, REPLAY_ICON, SEARCH_ICON } from './icons';
 import { clickHint, okHint } from './key-hints';
-import { liveSource, ProgramTranslation, programDescription, programTitleLabel, programView } from './program-translation';
-import { channelLockBadge, channelLockState } from './parental-badge';
+import { channelLockState } from './parental-badge';
 import { getLocale, t, tp, type SupportedLocale } from '../i18n';
 import { VirtualList, type VirtualRange } from '../utils/virtual-list';
 import { VirtualScrollGuard } from '../utils/virtual-scroll';
@@ -63,7 +59,7 @@ import { catchupNeedsId, hasCatchup } from '../utils/catchup-url';
 import { canStartOver, startOverCatchup } from '../services/start-over';
 import { liveBadge } from './live-badge';
 import { Focus, Tier, type FocusScope, type Via } from '../navigation/focus-scope';
-import { positionRowRing, rowFocusLayer } from '../navigation/row-focus-band';
+import { positionRowRing } from '../navigation/row-focus-band';
 import { InputMode } from '../navigation/input-mode';
 import { recheckEdgeScroll, setEdgeScroller, type EdgeAxis, type EdgeScroller, type EdgeStep } from '../navigation/edge-scroll';
 
@@ -127,13 +123,12 @@ type VisibleChannel = { channel: Channel; globalIndex: number };
 type GroupOption = { id: ChannelGroupId; label: string; count: number };
 
 const CHANNEL_ROW_SIZE = 88;
-const CHANNEL_FOCUS_LAYER = rowFocusLayer('epg-channel-focus-band');
+// Schedule row constants removed (timeline-only).
 const GROUP_ROW_SIZE = 52;
 const MAX_INLINE_GROUP_PILLS = 16;
 // Seed sizes only: rows are content-sized (a one-line description is shorter
 // than a two-line one), so the real heights are measured after each render.
-const PROGRAMME_ROW_ESTIMATE = 92;
-const PROGRAMME_WITH_DESCRIPTION_ESTIMATE = 128;
+// Schedule row estimates removed (timeline-only).
 const VIRTUAL_OVERSCAN = 8;
 const EPG_VIEWPORT_FALLBACK = 900;
 const TIMELINE_HEIGHT_FALLBACK = 690;
@@ -171,8 +166,6 @@ export class EpgGrid {
   private filterFocus: FilterFocus = 'group';
   private searchQuery = '';
   private selectedDay = 0;
-  private dayInitialized = false;
-  private firstDay: number | null = null;
   private focusCol: FocusCol = 'channels';
   private focusProg = 0;
   private resumePrompt = new CatchupResumePrompt('prompt.epg');
@@ -216,12 +209,7 @@ export class EpgGrid {
     'names',
     (item: VisibleChannel) => [item.channel.name],
   );
-  private programmeSource: Programme[] | null = null;
-  private programmeSizeKey = '';
   private programmeCount = 0;
-  private measuredProgrammes = new Set<number>();
-  private programmeMeasureFrame: number | null = null;
-  private programmeMeasureGeneration = 0;
   private scrollFrame: number | null = null;
   private readonly scrollGuard = new VirtualScrollGuard();
   // State keeps the Guide's position; the scopes hold its key and own the
@@ -250,7 +238,6 @@ export class EpgGrid {
   private get timelineLayout(): boolean { return this.layout === 'timeline'; }
   private timelineReady = false;
   private pendingTimelineFocus = false;
-  private pendingChannelFocus = false;
   private timelineRowsRef: VisibleChannel[] | null = null;
   private timelineRowsRev = 0;
   private timelineMaxNumber: { rows: VisibleChannel[]; max: number } | null = null;
@@ -332,7 +319,6 @@ export class EpgGrid {
       source: index => this.timelineRows()[index].channel.logo,
       fallback: (index, failed) => EpgService.getChannelIcon(this.timelineRows()[index].channel, failed),
     });
-    // [M6 declutter] AI translation requests retired from the Guide.
     this.timelineView.setTitles({
       revision: () => 0,
       title: (_row, programme) => programme.title,
@@ -355,7 +341,6 @@ export class EpgGrid {
         this.render();
       }
     });
-    // [M6 declutter] AI translation subscription retired from the Guide.
     this.bindEvents();
   }
   // While a load has shown nothing yet, the empty guide says so.
@@ -391,7 +376,6 @@ export class EpgGrid {
    *  timezone may have changed, which shifts the day boundaries and makes the
    *  remembered day *index* point at the wrong day. */
   resetDay(): void {
-    this.dayInitialized = false;
     this.selectedDay = 0;
     this.focusProg = 0;
     this.timelineReady = false;
@@ -414,7 +398,6 @@ export class EpgGrid {
       : visible[0]?.globalIndex ?? -1;
     this.focusCol = 'channels';
     this.pendingTimelineFocus = false;
-    this.pendingChannelFocus = false;
     this.focusProg = 0;
     this.groupOpen = false;
     this.timelineReady = false;
@@ -424,7 +407,6 @@ export class EpgGrid {
 
   focusReminderEntry(): void {
     this.pendingTimelineFocus = false;
-    this.pendingChannelFocus = false;
     this.focusCol = 'legend';
     this.render();
   }
@@ -728,7 +710,6 @@ export class EpgGrid {
   private selectPlaylist(id: string): void {
     this.releasePane();
     this.pendingTimelineFocus = false;
-    this.pendingChannelFocus = false;
     this.selectedPlaylist = id;
     this.selectedGroup = 'builtin:all';
     this.groupOpen = false;
@@ -740,7 +721,6 @@ export class EpgGrid {
   private selectGroup(id: ChannelGroupId): void {
     this.releasePane();
     this.pendingTimelineFocus = false;
-    this.pendingChannelFocus = false;
     this.selectedGroup = id;
     this.groupOpen = false;
     const visible = this.getVisibleChannels();
@@ -750,7 +730,6 @@ export class EpgGrid {
 
   private openGroupMenu(): void {
     this.pendingTimelineFocus = false;
-    this.pendingChannelFocus = false;
     const groups = this.getGroupOptions();
     const favorites = groups.find(group => group.id === 'builtin:favorites');
     if (favorites) {
@@ -769,7 +748,6 @@ export class EpgGrid {
 
   private openSearchInput(): void {
     this.pendingTimelineFocus = false;
-    this.pendingChannelFocus = false;
     this.groupOpen = false;
     this.focusCol = 'filters';
     this.filterFocus = 'search';
@@ -817,9 +795,6 @@ export class EpgGrid {
     this.renderedTabs = tabs;
     const tabIds = ['', ...tabs.map(tab => tab.id)];
     this.playlistFocusIdx = Math.max(0, Math.min(this.playlistFocusIdx, tabIds.length - 1));
-    // [M6 declutter] Schedule layout is retired; lock permanently to Timeline layout.
-    // Stored 'schedule' preference is ignored while dormant schedule code stays below
-    // for easier upstream cherry-picks.
     this.layout = 'timeline';
     const browsedGroup = this.groupOpen ? this.groupOptions[this.groupFocusIdx]?.id : undefined;
     const groups = this.getGroupOptions();
@@ -832,7 +807,6 @@ export class EpgGrid {
     }
     this.groupFocusIdx = Math.max(0, Math.min(this.groupFocusIdx, groups.length - 1));
     const visibleChannels = this.getVisibleChannels();
-    const hadNoChannel = this.selectedChannelIdx < 0;
     // A pending search has no rows yet, not necessarily no matching channel.
     if (!this.channelSearchPending && !visibleChannels.some(item => item.globalIndex === this.selectedChannelIdx)) {
       this.releasePane();
@@ -840,295 +814,7 @@ export class EpgGrid {
       this.focusProg = 0;
     }
     if (!showTabs && this.focusCol === 'playlists') this.focusCol = 'filters';
-    if (this.timelineLayout) {
-      // The schedule's rows are gone; the timeline asks for its own cells.
-      ProgramTranslation.release(this);
-      this.renderTimeline(tabs, groups, placeFocus);
-      return;
-    }
-    if (this.focusCol === 'timeline' || this.focusCol === 'pip') this.focusCol = 'channels';
-    let restoreScheduleFocus = false;
-    if (!visibleChannels.length && this.focusCol === 'channels' && !this.channelSearchPending && this.loadingChannels) {
-      this.pendingChannelFocus = true;
-    } else if (visibleChannels.length && this.pendingChannelFocus && this.focusCol === 'channels') {
-      this.pendingChannelFocus = false;
-      restoreScheduleFocus = hadNoChannel || this.selectedChannelIdx >= 0;
-    }
-    this.cancelArchiveLoad();
-    this.releaseTimeline();
-
-    const channel = PlaylistService.channels[this.paneChannel()];
-    const dateOptions = this.getDateOptions();
-    this.dateCount = dateOptions.length;
-    if (dateOptions.length > 0) {
-      if (!this.dayInitialized) {
-        this.selectedDay = this.findTodayIndex(dateOptions);
-        this.dayInitialized = true;
-      } else {
-        if (this.firstDay !== null && this.firstDay !== dateOptions[0].getTime()) {
-          const day = addDisplayDays(new Date(this.firstDay), this.selectedDay);
-          const index = dateOptions.findIndex(option => option.getTime() === day.getTime());
-          this.selectedDay = index < 0 ? this.findTodayIndex(dateOptions) : index;
-        }
-        this.selectedDay = Math.max(0, Math.min(this.selectedDay, dateOptions.length - 1));
-      }
-      this.firstDay = dateOptions[0].getTime();
-    }
-    const todayMs = startOfDisplayDay(new Date()).getTime();
-    const previous = this.programmesCache;
-    const programmes = this.readProgrammes();
-    if (this.programmesCache?.list !== programmes) this.programmesCache = null;
-    if (this.focusCol === 'programmes' && previous && previous.index === this.paneChannel()
-        && previous.list !== programmes) {
-      const selected = previous.list[this.focusProg];
-      if (selected) {
-        const start = selected.start.getTime();
-        let index = programmes.indexOf(selected);
-        if (index < 0) index = programmes.findIndex(p => p.start.getTime() === start && p.title === selected.title);
-        if (index !== this.focusProg) {
-          this.focusProg = Math.max(0, index);
-          if (index < 0) this.focusCol = 'channels';
-          placeFocus = true;
-        }
-      }
-    }
-    if (!programmes.length && this.focusCol === 'programmes') this.focusCol = 'channels';
-    this.programmeCount = programmes.length;
-    const epgId = channel ? EpgService.findChannelId(channel, true) : null;
-    const programmeSource = epgId ? EpgService.getProgrammes(epgId) : null;
-    if (programmeSource !== this.programmeSource) {
-      this.programmeSource = programmeSource;
-      this.programmeSizeKey = '';
-    }
-    const programmeSizeKey = [
-      this.paneChannel(),
-      this.selectedDay,
-      programmes.length,
-      programmes[0]?.start.getTime() ?? '',
-      programmes[programmes.length - 1]?.start.getTime() ?? '',
-    ].join(':');
-    if (programmeSizeKey !== this.programmeSizeKey) {
-      this.programmeSizeKey = programmeSizeKey;
-      this.measuredProgrammes.clear();
-      this.programmeVirtualizer.setItemSizes(programmes.map(programme =>
-        programme.description
-          ? PROGRAMME_WITH_DESCRIPTION_ESTIMATE
-          : PROGRAMME_ROW_ESTIMATE));
-    }
-    this.loadArchiveAvailability(channel);
-    const previousChannelList = this.container.querySelector<HTMLElement>('.epg-channel-list');
-    const previousProgrammeList = this.container.querySelector<HTMLElement>('.epg-programmes-pane');
-    const previousGroupList = this.container.querySelector<HTMLElement>('.epg-group-options');
-    if (previousChannelList) {
-      this.channelVirtualizer.setScrollOffset(previousChannelList.scrollTop);
-    }
-    if (previousProgrammeList) {
-      this.programmeVirtualizer.setScrollOffset(previousProgrammeList.scrollTop);
-    }
-    if (previousGroupList) {
-      this.groupVirtualizer.setScrollOffset(previousGroupList.scrollTop);
-    }
-    const channelViewport = previousChannelList?.clientHeight || EPG_VIEWPORT_FALLBACK;
-    const programmeViewport = previousProgrammeList?.clientHeight || EPG_VIEWPORT_FALLBACK;
-    const selectedVisibleIdx = visibleChannels.findIndex(
-      item => item.globalIndex === this.selectedChannelIdx,
-    );
-    if (placeFocus && this.focusCol === 'channels') {
-      this.channelVirtualizer.ensureVisible(selectedVisibleIdx, channelViewport);
-    }
-    if (placeFocus && this.focusCol === 'programmes') {
-      this.programmeVirtualizer.ensureVisible(this.focusProg, programmeViewport);
-    }
-    const channelRange = this.channelVirtualizer.getRange(
-      visibleChannels.length,
-      channelViewport,
-    );
-    this.mountedChannels = channelRange;
-    const programmeRange = this.programmeVirtualizer.getRange(programmes.length, programmeViewport);
-    this.mountedProgrammes = programmeRange;
-    this.showScheduleTranslations(channel, programmes, programmeViewport);
-    const groupViewport = previousGroupList?.clientHeight || 400;
-    if (this.groupOpen && placeFocus) {
-      this.groupVirtualizer.ensureVisible(this.groupFocusIdx, groupViewport);
-    }
-    const groupRange = this.groupVirtualizer.getRange(groups.length, groupViewport);
-
-    // Load catch-up progress once per render for the current channel.
-    const channelHasCatchup = !!channel && hasCatchup(channel);
-    let progressMap: Map<number, CatchupProgressEntry> | undefined;
-    if (channelHasCatchup && channel) {
-      const chKey = channelKey(channel);
-      const entries = StorageService.getCatchupProgressList(chKey);
-      progressMap = new Map(entries.map(e => [e.progStart, e]));
-    }
-    const progressOf = (p: Programme): CatchupProgressEntry | undefined => {
-      const entry = progressMap?.get(p.start.getTime());
-      return entry && isSameCatchupProgramme(entry, catchupProgramme(p)) ? entry : undefined;
-    };
-
-    morph(this.container, html`
-      <div class="epg-view" data-key="epg-schedule">
-        <div class="epg-main">
-          <div class="epg-channels-pane ${this.focusCol === 'channels' || this.focusCol === 'playlists' || this.focusCol === 'filters' ? 'pane-focused' : ''}">
-            ${showTabs ? this.playlistTabsMarkup(tabs) : ''}
-            <div class="epg-filter-bar">
-              ${this.groupControlMarkup(groups, groupRange)}
-              ${this.searchBoxMarkup()}
-            </div>
-            <div class="epg-channel-pane-header">
-              <span class="epg-channel-pane-count">${tp('channel.count', visibleChannels.length)}</span>
-              <span class="epg-page-info">${channel?.name ?? ''}${programmes.length
-                ? html` · ${tp('epg.programCount', programmes.length)}`
-                : ''}</span>
-            </div>
-            <div class="epg-channel-list" id="epg-channels">
-            ${visibleChannels.length ? html`
-              <div class="epg-virtual-spacer"
-                   style="height:${this.channelVirtualizer.getTotalSize(visibleChannels.length)}px">
-              ${visibleChannels.slice(channelRange.start, channelRange.end)
-                .map(({ channel: ch, globalIndex }, offset) => {
-              const itemIndex = channelRange.start + offset;
-              const sel = globalIndex === this.selectedChannelIdx;
-              return html`
-                <div class="epg-channel-item ${sel ? 'selected' : ''}"
-                     data-key="ch:${String(globalIndex)}"
-                     data-channel-idx="${globalIndex}" data-channel-key="${channelKey(ch)}"
-                     data-channel-pos="${itemIndex}" data-hover-target
-                     style="top:${this.channelVirtualizer.getItemOffset(itemIndex)}px">
-                  <span class="epg-ch-num">${globalIndex + 1}</span>
-                  ${this.logos.slot(ch.logo || EpgService.getChannelIcon(ch), ch.name)}
-                  <span class="epg-ch-name">${raw(channelLockBadge(ch))}${ch.name}</span>
-                </div>
-              `;
-            })}
-              ${CHANNEL_FOCUS_LAYER}
-              </div>
-            ` : html`<div class="epg-no-channels">${
-              t(this.loadingChannels ? 'app.loadingChannels' : 'channel.empty')
-            }</div>`}
-            </div>
-          </div>
-          <div class="epg-right-pane">
-            <div class="epg-date-bar">
-              <div class="epg-date-list ${this.focusCol === 'dates' ? 'pane-focused' : ''}" id="epg-dates" data-edge-scroll>
-                ${dateOptions.map((d, i) => {
-                  const sel = i === this.selectedDay;
-                  const isToday = d.getTime() === todayMs;
-                  const dayState = d.getTime() < todayMs ? 'day-past' : d.getTime() > todayMs ? 'day-future' : '';
-                  const lbl = formatDayLabel(d);
-                  return html`
-                    <div class="epg-date-item ${sel ? 'selected' : ''} ${isToday ? 'today' : ''} ${dayState}"
-                         data-key="${displayDayKey(d)}"
-                         data-day-index="${i}" data-hover-target>
-                      <span class="epg-date-weekday">${lbl.weekday}</span>
-                      <span class="epg-date-date">${lbl.date}</span>
-                    </div>
-                  `;
-                })}
-              </div>
-              ${this.legendMarkup()}
-            </div>
-            <div class="epg-programmes-pane ${this.focusCol === 'programmes' ? 'pane-focused' : ''}" id="epg-programmes">
-              ${programmes.length === 0
-                ? html`<div class="epg-no-data">${t('epg.noData')}</div>`
-                : html`
-                  <div class="epg-virtual-spacer"
-                       style="height:${this.programmeVirtualizer.getTotalSize(programmes.length)}px">
-                  ${programmes.slice(programmeRange.start, programmeRange.end).map((p, offset) => {
-                    const i = programmeRange.start + offset;
-                    const now = Date.now();
-                    const startMs = p.start.getTime();
-                    const stopMs = p.stop.getTime();
-                    // Three temporal states drive the row's color: aired, live (airing
-                    // now), and upcoming. Only replayable aired rows get the replay icon.
-                    const state = stopMs <= now ? 'past' : startMs > now ? 'future' : 'live';
-                    const current = state === 'live';
-                    const archiveAvailable = state === 'past' && channel
-                      ? XtreamArchiveService.isAvailable(channel, startMs, now, p.catchupId)
-                      : false;
-                    const catchupAvailable = state === 'past' && channel
-                      ? archiveAvailable || this.canLiveDvrReplay(channel, startMs, now)
-                      : false;
-                    const progress = archiveAvailable && channelHasCatchup ? progressOf(p) : undefined;
-                    const view = programView(liveSource(channel), p);
-                    return html`
-                      <div class="epg-programme-item
-                                  state-${state} ${current ? 'current' : ''}"
-                           data-key="${String(p.start.getTime())}"
-                           data-prog-idx="${i}" data-hover-target
-                           style="top:${this.programmeVirtualizer.getItemOffset(i)}px">
-                        <div class="epg-prog-time-col">
-                          <span class="epg-prog-time">${formatTime(p.start)}</span>
-                          <span class="epg-prog-dur">${catchupAvailable
-                            ? raw(REPLAY_ICON)
-                            : ''}<span>${formatDuration(stopMs - startMs)}</span></span>
-                        </div>
-                        <div class="epg-prog-body">
-                          <div class="epg-prog-title">
-                            ${current ? liveBadge() : ''}
-                            <span>${view.title}</span>
-                            ${programTitleLabel(view)}
-                            ${state === 'future' && channel ? raw(bellIcon(this.hasReminder(channel, startMs))) : ''}
-                            ${progress ? html`<span class="epg-catchup-badge ${progress.completed ? 'watched' : 'resume'}">${t(progress.completed ? 'epg.watched' : 'common.resume')}</span>` : ''}
-                          </div>
-                          ${progress && !progress.completed && progress.duration > 0 ? html`<div class="epg-catchup-progress"><div class="epg-catchup-progress-fill" style="width: ${Math.min(100, Math.max(0, Math.round(progress.position / progress.duration * 100)))}%"></div></div>` : ''}
-                          ${programDescription('epg-prog-desc', view)}
-                        </div>
-                      </div>
-                    `;
-                  })}
-                  </div>
-                `
-              }
-            </div>
-            <div class="edit-hints epg-hints">${this.hintsMarkup()}</div>
-          </div>
-        </div>
-      </div>
-    `);
-
-    this.scheduleProgrammeRowMeasurement();
-
-    const channelList = this.container.querySelector<HTMLElement>('.epg-channel-list');
-    const programmeList = this.container.querySelector<HTMLElement>('.epg-programmes-pane');
-    if (previousChannelList && channelList) {
-      this.scrollGuard.syncOffset(
-        channelList,
-        'vertical',
-        this.channelVirtualizer.scrollOffset,
-      );
-    }
-    if (previousProgrammeList && programmeList) {
-      this.scrollGuard.syncOffset(
-        programmeList,
-        'vertical',
-        this.programmeVirtualizer.scrollOffset,
-      );
-    }
-    const groupList = this.container.querySelector<HTMLElement>('.epg-group-options');
-    if (previousGroupList && groupList) {
-      this.scrollGuard.syncOffset(groupList, 'vertical', this.groupVirtualizer.scrollOffset);
-    }
-    // A fresh list's first pass never writes its scroll offsets; only this one moves it.
-    if (placeFocus && !previousChannelList && channelList?.clientHeight) {
-      this.render(true);
-      return;
-    }
-    if (channelList) this.loadScheduleLogos(channelList);
-    this.syncFocus(restoreScheduleFocus);
-  }
-
-  private loadScheduleLogos(list: HTMLElement): void {
-    if (!inShownView(list)) return;
-    const visible = this.channelVirtualizer.getVisibleRange(
-      this.getVisibleChannels().length, list.clientHeight || EPG_VIEWPORT_FALLBACK);
-    this.logos.update(list, row => {
-      const index = Number(row.dataset.channelPos);
-      return index >= visible.start && index < visible.end;
-    }, (row, failed) => {
-      const ch = PlaylistService.channels[Number(row.dataset.channelIdx)];
-      return ch ? EpgService.getChannelIcon(ch, failed) : '';
-    });
+    this.renderTimeline(tabs, groups, placeFocus);
   }
 
   // ---- timeline layout ----
@@ -1214,25 +900,11 @@ export class EpgGrid {
     }
   }
 
-  // The schedule layout drops the timeline's nodes; holding them would keep them alive.
-  private releaseTimeline(): void {
-    this.cancelTimelineFrame();
-    if (this.timelineTick !== null) {
-      clearTimeout(this.timelineTick);
-      this.timelineTick = null;
-    }
-    this.timelineDrawnHost = null;
-    this.timelineDrawnStamp = '';
-    this.clearRing();
-    this.timelineView.detach();
-    ProgramTranslation.release(this.timelineView);
-  }
-
   // Reading the computed style is costly; redo it only when the text size,
-  // the locale, or the theme (which may set the font, even under one id) changes.
+  // the locale, or the theme changes.
   private applyTimelineStyle(): void {
     const root = document.documentElement.dataset;
-    const key = `${root.textSize ?? ''}|${getLocale()}|${root.theme ?? ''}|${themeRevision()}`;
+    const key = `${root.textSize ?? ''}|${getLocale()}|${root.theme ?? ''}`;
     if (key === this.timelineStyleKey) return;
     this.timelineStyleKey = key;
     const scale = getComputedStyle(document.documentElement).getPropertyValue('--font-scale').trim();
@@ -1541,7 +1213,6 @@ export class EpgGrid {
     const logo = html`<span class="epg-hero-logo" data-channel-idx="${item.globalIndex}">${
       this.logos.slot(ch.logo || EpgService.getChannelIcon(ch), ch.name)
     }</span>`;
-    // [M6 declutter] AI translation button/hint was retired from the Guide hero.
     if (!p) {
       const hint = keys ? okHint(t('epg.watchLive')) : '';
       return html`
@@ -1565,7 +1236,6 @@ export class EpgGrid {
       && (XtreamArchiveService.isAvailable(ch, start, now, p.catchupId)
         || this.canLiveDvrReplay(ch, start, now));
     const ok = keys ? this.programmeOkLabel(ch, p) : null;
-    const view = programView(liveSource(ch), p);
     const statePill = live
       ? liveBadge('epg-hero-pill')
       : replay
@@ -1583,11 +1253,10 @@ export class EpgGrid {
         <span class="epg-hero-sub">${day.weekday} ${day.date} · ${formatDuration(stop - start)}</span>
         ${statePill}
         ${upcoming ? raw(bellIcon(reminder)) : ''}
-        ${programTitleLabel(view)}
         ${ok ? html`<span class="epg-hero-hint">${okHint(ok)}</span>` : ''}
       </div>
-      <div class="epg-hero-title">${view.title}</div>
-      ${programDescription('epg-hero-desc', view)}`;
+      <div class="epg-hero-title">${p.title}</div>
+      ${p.description ? html`<div class="epg-hero-desc">${p.description}</div>` : ''}`;
   }
 
 
@@ -2018,24 +1687,6 @@ export class EpgGrid {
     `;
   }
 
-  private groupControlMarkup(groups: GroupOption[], groupRange: VirtualRange): Safe {
-    return html`
-              <div class="epg-group-control">
-                <button type="button"
-                        class="epg-filter-control epg-group-button ${this.selectedGroup !== 'builtin:all' ? 'active' : ''}"
-                        data-key="epg-group-button" data-epg-group-toggle data-hover-target
-                        aria-expanded="${this.groupOpen ? 'true' : 'false'}">
-                  <span class="epg-group-button-prefix">${t('common.groups')}:</span>
-                  <span class="epg-group-button-label">${
-                    groups.find(group => group.id === this.selectedGroup)?.label ?? t('common.all')
-                  }</span>
-                  <span class="epg-group-button-arrow">${raw(CHEVRON_LEFT_ICON)}</span>
-                </button>
-                ${this.groupOpen ? this.groupMenuMarkup(groups, groupRange) : ''}
-              </div>
-    `;
-  }
-
   private searchBoxMarkup(compact = false): Safe {
     const open = !compact || !!this.searchQuery || this.searchInputFocused();
     return html`
@@ -2050,99 +1701,11 @@ export class EpgGrid {
     `;
   }
 
-  private legendMarkup(): Safe {
-    return html`
-              <div class="epg-legend">
-                <span class="epg-legend-item state-past">
-                  <i class="epg-legend-dot"></i><span>${t('epg.aired')}</span>
-                </span>
-                <span class="epg-legend-item state-future">
-                  <i class="epg-legend-dot"></i><span>${t('epg.upcoming')}</span>
-                </span>
-                <button type="button"
-                        class="epg-legend-item epg-reminder-entry"
-                        data-epg-reminders aria-label="${t('reminderManager.title')}">
-                  ${raw(bellIcon(true))}<span>${t('epg.reminder')}</span>
-                </button>
-              </div>
-    `;
-  }
-
-  private scheduleProgrammeRowMeasurement(): void {
-    const generation = ++this.programmeMeasureGeneration;
-    if (this.programmeMeasureFrame !== null) {
-      cancelAnimationFrame(this.programmeMeasureFrame);
-    }
-    this.programmeMeasureFrame = requestAnimationFrame(() => {
-      this.programmeMeasureFrame = requestAnimationFrame(() => {
-        this.programmeMeasureFrame = null;
-        if (generation !== this.programmeMeasureGeneration) return;
-        if (this.measureProgrammeRows()) this.applyProgrammeRowOffsets();
-      });
-    });
-  }
-
-  /** Programme rows are content-sized — a one-line description is shorter than a
-   *  two-line one — so the seeded estimates are replaced by real heights once a
-   *  row has been painted. Returns true when a size changed. */
-  private measureProgrammeRows(): boolean {
-    const updates: Array<{ index: number; size: number }> = [];
-    this.container.querySelectorAll<HTMLElement>('.epg-programme-item').forEach((row) => {
-      const index = parseInt(row.dataset.progIdx || '-1', 10);
-      if (index < 0 || this.measuredProgrammes.has(index)) return;
-      const size = row.getBoundingClientRect().height;
-      if (size <= 0) return;
-      this.measuredProgrammes.add(index);
-      updates.push({ index, size });
-    });
-    return this.programmeVirtualizer.updateItemSizes(updates);
-  }
-
-  /** Re-place the rendered rows after a measurement instead of rendering again:
-   *  the rows themselves are unchanged, only their offsets moved. */
-  private applyProgrammeRowOffsets(): void {
-    const spacer = this.container.querySelector<HTMLElement>(
-      '#epg-programmes .epg-virtual-spacer',
-    );
-    if (!spacer) return;
-    const list = this.container.querySelector<HTMLElement>('.epg-programmes-pane');
-    const anchor = this.programmeAnchor(list);
-    const anchorTop = anchor ? anchor.getBoundingClientRect().top : 0;
-    const rows = this.container.querySelectorAll<HTMLElement>('.epg-programme-item');
-    spacer.style.height = `${this.programmeVirtualizer.getTotalSize(this.programmeCount)}px`;
-    rows.forEach((row) => {
-      const index = parseInt(row.dataset.progIdx || '-1', 10);
-      if (index < 0) return;
-      row.style.top = `${this.programmeVirtualizer.getItemOffset(index)}px`;
-    });
-    if (!anchor || !list) return;
-    // Rows above the focused one changed size: scroll with it, so a
-    // programme a key just revealed stays where it was shown.
-    const delta = Math.round(anchor.getBoundingClientRect().top - anchorTop);
-    if (!delta) return;
-    this.scrollGuard.syncOffset(list, 'vertical', list.scrollTop + delta);
-    this.programmeVirtualizer.setScrollOffset(list.scrollTop);
-    this.render();
-  }
-
-  // The focused programme, while any of it shows in the list.
-  private programmeAnchor(list: HTMLElement | null): HTMLElement | null {
-    if (!list || this.focusCol !== 'programmes') return null;
-    const row = this.container.querySelector<HTMLElement>(
-      `#epg-programmes [data-prog-idx="${String(this.focusProg)}"]`,
-    );
-    if (!row) return null;
-    const r = row.getBoundingClientRect();
-    const l = list.getBoundingClientRect();
-    return r.bottom > l.top && r.top < l.bottom ? row : null;
-  }
-
   private bindEvents(): void {
     // Delegated handlers attached once to the persistent container. With morph
     // reusing nodes across renders, per-render addEventListener would stack up.
     this.container.addEventListener('click', (e: MouseEvent) => {
       const target = e.target as HTMLElement;
-      // [M6 declutter] AI translate click handler retired from the Guide.
       const now = target.closest<HTMLElement>('[data-epg-now]');
       if (now) {
         this.act('red');
@@ -2525,10 +2088,6 @@ export class EpgGrid {
       : virtualizer === this.programmeVirtualizer
         && virtualizer.coversViewport(this.mountedProgrammes, this.programmeCount, list.clientHeight);
     if (!covered) this.render();
-    else if (virtualizer === this.channelVirtualizer) this.loadScheduleLogos(list);
-    else if (virtualizer === this.programmeVirtualizer && ProgramTranslation.active) {
-      this.showScheduleTranslations(PlaylistService.channels[this.paneChannel()], this.getCurrentProgrammes(), list.clientHeight);
-    }
     return true;
   }
 
@@ -2801,33 +2360,14 @@ export class EpgGrid {
       <span class="edit-hint"><span class="edit-key key-yellow"></span><span>${t('common.search')}</span></span>`;
   }
 
-  // The schedule's rows on screen are what it translates, whichever column has the keys.
-  private showScheduleTranslations(channel: Channel | undefined, programmes: Programme[], viewport: number): void {
-    if (!inShownView(this.container)) {
-      ProgramTranslation.release(this);
-      return;
-    }
-    const source = liveSource(channel);
-    const range = this.programmeVirtualizer.getVisibleRange(programmes.length, viewport);
-    ProgramTranslation.show(this, programmes.slice(range.start, range.end).map(text => ({ source, text })));
-  }
-
-  // [M6 declutter] AI translation toggle retired from the Guide (service stays dormant).
-
   leaveView(): void {
     this.cancelTimelineFrame();
     this.logos.cancel();
     this.timelineView.cancelLogos();
     this.timelineDrawnStamp = '';
-    ProgramTranslation.release(this);
-    ProgramTranslation.release(this.timelineView);
   }
 
-  // The cells on screen once a scroll or page turn has come to rest; the
-  // cells take their titles from the translations as they come.
-  private showTimelineTranslations(): void {
-    // [M6 declutter] AI translation requests retired from the Guide.
-  }
+  private showTimelineTranslations(): void {}
 
   private okHintLabel(): string | null {
     if (this.searchInputFocused()) return null;
@@ -3107,7 +2647,7 @@ export class EpgGrid {
       case 'red': {
         const days = this.getDateOptions();
         this.selectedDay = this.findTodayIndex(days);
-        this.firstDay = days[0]?.getTime() ?? null;
+        this.selectedDay = Math.max(0, Math.min(this.selectedDay, Math.max(0, days.length - 1)));
         const programmes = this.readProgrammes();
         const now = Date.now();
         const airing = programmes.findIndex(p => p.stop.getTime() > now);

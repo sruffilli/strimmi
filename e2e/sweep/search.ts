@@ -1,4 +1,4 @@
-import { expect, fakeAiConfig, type Page } from '../helpers';
+import { expect, type Page } from '../helpers';
 import { hover } from '../navigation-helpers';
 import { openTab, REPLAY_TITLE, RESUME_PROMPT, seedM3u, type Screen } from './shared';
 
@@ -23,23 +23,6 @@ async function leaveSearchBox(page: Page): Promise<void> {
   await page.locator('.tab-bar-search-input').press('ArrowDown');
 }
 
-// A fake AI server whose filter searches the keyword alone, so AI search
-// shows its filter above every kind of result.
-async function seedAiSearch(page: Page): Promise<void> {
-  await page.addInitScript((config) => {
-    localStorage.setItem('iptv_llm', config);
-  }, fakeAiConfig());
-  await page.route('http://ai.test/v1/chat/completions', (route) => {
-    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
-    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
-    const filter = {
-      types: [], keywords: ['one'], groups: [], categories: [], genres: [], time: 'any', from_hour: -1, to_hour: -1,
-    };
-    return route.fulfill({ status: 200, headers: cors, contentType: 'application/json',
-      body: JSON.stringify({ choices: [{ message: { content: JSON.stringify(filter) } }] }) });
-  });
-}
-
 export const searchScreens: Screen[] = [
   {
     ...SEARCH,
@@ -52,38 +35,6 @@ export const searchScreens: Screen[] = [
       await expect(view.locator('.search-program-row').first()).toBeVisible();
       await expect(view.locator('.catalog-tile[data-stream-id="10"]')).toHaveCount(1);
       await expect(view.locator('.catalog-tile[data-series-id="20"]')).toHaveCount(1);
-      await leaveSearchBox(page);
-    },
-  },
-  {
-    ...SEARCH,
-    name: 'Search AI search',
-    scope: 'view.search',
-    seed: seedAiSearch,
-    async open(page) {
-      await searchFor(page, 'one tonight');
-      const view = page.locator('#view-search');
-      const ask = view.locator('.search-ask-action');
-      await expect(ask).toBeVisible();
-      await page.locator('.tab-bar-search-input').press('ArrowDown');
-      await expect(ask).toHaveClass(/focused/);
-      await page.keyboard.press('Enter');
-      await expect(view.locator('.search-ask-summary')).toBeVisible();
-      await expect(view.locator('.search-channel-tile').first()).toBeVisible();
-      await expect(view.locator('.search-program-row').first()).toBeVisible();
-    },
-  },
-  {
-    ...SEARCH,
-    name: 'Search with AI search offered',
-    scope: 'view.search',
-    seed: seedAiSearch,
-    async open(page) {
-      await searchFor(page, 'one');
-      const view = page.locator('#view-search');
-      await expect(view.locator('.search-ask-action')).toBeVisible();
-      await expect(view.locator('.search-channel-tile').first()).toBeVisible();
-      await expect(view.locator('.search-program-row').first()).toBeVisible();
       await leaveSearchBox(page);
     },
   },

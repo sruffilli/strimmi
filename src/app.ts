@@ -7,22 +7,18 @@ import { EpgService } from './services/epg-service';
 import { XtreamEpg } from './services/xtream-epg';
 import { EpgRefresher } from './services/epg-refresher';
 import { PlaylistRefresher } from './services/playlist-refresher';
-import { ProgramGenres } from './services/program-genres';
 import { ChannelHealthService } from './services/channel-health';
 import { LiveDvrRegistry } from './services/live-dvr-registry';
 import { StorageService } from './services/storage-service';
 import {
   clearAllCachedData,
-  clearCachedCatalog,
   clearCachedPlaylist,
   flushCacheWrites,
 } from './services/idb-cache';
 import { SetupClient } from './services/setup-client';
-// [M6 declutter] Movies and Series views were removed from app wiring.
 import { SearchIndexPrewarmer } from './services/search-index-store';
-import { CATALOG_STORE, EPG_STORE } from './services/idb-schema';
+import { EPG_STORE } from './services/idb-schema';
 import type { SearchPrewarmSource } from './workers/tasks';
-import { serviceBase } from './services/service-http';
 import { ChannelList } from './components/channel-list';
 import { Player } from './components/player';
 import { LivePreview } from './components/live-preview';
@@ -44,7 +40,6 @@ import { ParentalPinPrompt } from './components/parental-pin-prompt';
 import {
   liveParentalRequest,
   ParentalControlService,
-  vodParentalRequest,
 } from './services/parental-control';
 import { setDisplayTz } from './utils/time';
 import { initTheme, applyTheme, applyOverlayStyle, applyTextSize } from './services/theme-service';
@@ -163,7 +158,6 @@ class App {
           this.livePreview.selectChannel(idx, catchup, scope, mode),
         onChannelsChanged: () => {
           this.player.syncCurrentIndex();
-          ProgramGenres.scopeChanged();
           this.epgRefresher.reloadForChannels();
           if (this.isCurrentView('channels') && this.returnToSettingsAfterEdit
               && !this.channelList.isEditing) {
@@ -207,14 +201,7 @@ class App {
         if (!preview && !this.isCurrentView('player')) this.showView('player');
         action();
       });
-    },
-    (item, action) => ParentalControlService.authorize(
-      vodParentalRequest(item, item.resumeSecs > 0 ? 'resume' : 'play'),
-      () => {
-        if (!this.isCurrentView('player')) this.showView('player');
-        action();
-      },
-    ), section => this.menu.show(section));
+    }, section => this.menu.show(section));
     this.epgGrid = new EpgGrid(
       this.views.epg,
       (idx, catchup, scope) => {
@@ -248,7 +235,6 @@ class App {
       (action) => this.onSettingsSaved(action),
       () => {
         this.player.syncCurrentIndex();
-        ProgramGenres.scopeChanged();
       },
       () => this.openReminderManager('settings'),
       () => this.openParentalControls(),
@@ -332,26 +318,13 @@ class App {
       (index) => this.player.selectAudioTrack(index),
       () => this.player.getSubtitleTracks(),
       (index) => this.player.selectSubtitleTrack(index),
-      () => this.player.subtitleOffsetState(),
-      () => this.player.openSubtitleOffset(),
-      () => this.player.getPlaybackRateState(),
-      (rate) => this.player.setPlaybackRate(rate),
-      () => this.player.subtitleSearchAvailable(),
-      () => this.player.openSubtitleSearch(),
       () => this.player.getAspectRatio(),
       (mode) => this.player.setAspectRatio(mode),
       () => this.player.getQualityMenu(),
       (pick) => this.player.setQualityOverride(pick),
-      () => this.player.subtitleTranslationLabel(),
-      (target) => this.player.translateSubtitles(target),
       () => this.player.refreshOsd(),
-      () => this.player.subtitleTranslationLanguages(),
-      () => serviceBase() !== null,
-      () => SetupClient.getInfo(),
     );
 
-    // [M6 declutter] Movies and Series views removed; Search focuses on live
-    // channels and EPG programs.
     this.search = new Search(this.views.search, {
       onRevealTabBar: () => this.leaveUp(),
       onReleaseTabBar: () => this.tabBar.blur(),
@@ -526,7 +499,7 @@ class App {
   private queueDeviceSetupSync(): Promise<void> {
     this.deviceSetupSync = this.deviceSetupSync
       .then(async () => {
-        const reload = await SetupClient.applyPendingActions(changed => this.settings.applyExternalChanges(changed));
+        const reload = await SetupClient.applyPendingActions();
         if (reload) await this.onSettingsSaved('reload');
       })
       .catch(err => log.error('Device setup sync failed:', err));
@@ -888,8 +861,6 @@ class App {
     applyOverlayStyle(StorageService.getOverlayStyle());
     applyTextSize(StorageService.getTextSize());
     applyAnimationMode(StorageService.getAnimationMode());
-    this.player.closeSubtitleSearch(); // never let the subtitle overlay linger across a view change
-    this.player.closeSubtitleOffset(); // never let the subtitle-sync overlay linger across a view change
     this.epgGrid.dismissPrompt(); // never let the catch-up prompt linger across a view change
     if (name !== 'epg') this.epgGrid.leaveView();
     if (name !== 'channels') this.channelList.leaveView();
@@ -1103,7 +1074,6 @@ class App {
     this.scheduleLiveGuide();
     void this.search.refreshPrograms();
     this.searchPrewarm.schedule('epg');
-    ProgramGenres.schedule();
   }
 
   private scheduleLiveGuide(delay: number = CONFIG.XTREAM.EPG_SETTLE_MS): void {
@@ -1263,13 +1233,6 @@ class App {
     for (const record of EpgService.getProgrammeCacheRecords()) {
       sources.push({ store: EPG_STORE, key: record.url, timestamp: record.timestamp });
     }
-    const account = this.activeXtreamAccount();
-    if (account) {
-      sources.push(
-        { store: CATALOG_STORE, key: `${account.id}|vod_all` },
-        { store: CATALOG_STORE, key: `${account.id}|series_all` },
-      );
-    }
     return sources;
   }
 
@@ -1350,7 +1313,6 @@ class App {
       this.player.syncCurrentIndex(uploadChanged ? 'upload' : 'refresh');
       this.search.invalidateCatalog();
     }
-    ProgramGenres.scopeChanged();
     const current = this.viewStack[this.viewStack.length - 1];
     if (current === 'channels' && !previous) this.channelList.render();
     else if (current === 'epg') this.epgGrid.render(uploadChanged);
@@ -1367,8 +1329,6 @@ class App {
     // under the panel.
     if (this.historyDropdown?.isOpen) this.openHistoryDropdown();
     if (concealmentChanged) this.livePreview?.refresh();
-    // Last: with nothing left to play it leaves the player.
-    if (concealmentChanged) this.player.refreshUpNext();
   }
 
   private playChannel(index: number, catchup?: CatchupInfo, scope: ChannelScope | null = null): void {
@@ -1663,17 +1623,6 @@ class App {
         this.search.handleAction(action);
         break;
       case 'player':
-        if (this.player.isVod()) {
-          if (this.menu.visible) {
-            if (action === 'up' || action === 'down' || action === 'select') this.menu.handleAction(action);
-            else if (action === 'left' || action === 'right') this.menu.hide();
-          } else if (action === 'right' && this.player.vodRightOpensMenu()) {
-            this.menu.show();
-          } else {
-            this.player.handleAction(action, event);
-          }
-          break;
-        }
         if ((action === 'left' || action === 'right') && this.player.playbackOsdVisible()) {
           this.player.handleAction(action, event);
           break;
@@ -1726,26 +1675,18 @@ class App {
       const currentView = this.viewStack[this.viewStack.length - 1];
       if (currentView !== 'player') return;
 
-      // Leave room to approach and overshoot Up Next without opening either edge panel.
-      if (e.clientX >= 960 && e.clientY >= 540 && this.player.upNextPromptVisible()) return;
-
       const osd = $('#player-osd', this.views.player);
       const osdRect = osd?.getBoundingClientRect();
       const overOsd = !!osd && !osd.classList.contains('hidden') && !!osdRect
         && e.clientY >= osdRect.top;
 
-      // VOD (movies/series) has no channels and no live menu — only the OSD
-      // (title + seek bar) is pointer-revealable; suppress the channel sidebar
-      // and the live player menu.
-      const vod = this.player.isVod();
-      // A modal over the player, such as the subtitle sync adjuster, keeps
-      // the edge panels shut.
+      // A modal over the player keeps the edge panels shut.
       const modal = !!Focus.owner()?.modal;
 
       // Protect the full-width area beside and below the OSD too: its edge
       // controls sit next to margins where an imprecise cursor can open a panel.
       const overTabs = !!target?.closest('.player-sidebar .sidebar-tabs');
-      if (!overOsd && !vod && !modal && e.clientX < 80 && !this.menu.visible) {
+      if (!overOsd && !modal && e.clientX < 80 && !this.menu.visible) {
         this.sidebar.show();
         this.sidebar.handlePointerMove(e.clientX, false, overTabs);
       } else if (this.sidebar.visible) {
@@ -1857,7 +1798,7 @@ class App {
       this.menu.hide();
       this.player.stop();
       this.search.invalidateCatalog();
-      await Promise.all([clearCachedPlaylist(), clearCachedCatalog()]);
+      await clearCachedPlaylist();
       this.showView('epg');
       await this.loadData(true);
       return;

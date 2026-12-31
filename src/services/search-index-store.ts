@@ -9,7 +9,6 @@ import {
   type SearchIndexReservation,
 } from './idb-cache';
 import { onEpgCacheWritten } from './epg-service';
-import { onCatalogListWritten } from './xtream-catalog';
 
 const log = createLogger('SearchIndex');
 let persistChain: Promise<void> = Promise.resolve();
@@ -181,9 +180,6 @@ export class SearchIndexPrewarmer {
       () => { declineListeners.delete(onDecline); },
       onPlaylistCacheWritten(() => this.schedule('playlist')),
       onEpgCacheWritten(() => this.schedule('epg')),
-      onCatalogListWritten((key) => {
-        if (this.sources().some(source => source.key === key)) this.schedule('catalog');
-      }),
     ];
     return () => stops.forEach(stop => stop());
   }

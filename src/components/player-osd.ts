@@ -1,28 +1,23 @@
-import type { Action, CatchupInfo, Channel, Programme, VodQueueItem } from '../types';
-import { Focus, Tier, type FocusScope } from '../navigation/focus-scope';
+import type { Action, CatchupInfo, Channel, Programme } from '../types';
+import { Focus } from '../navigation/focus-scope';
 import { StorageService } from '../services/storage-service';
-import { $, hide, html, inShownView, raw, type Safe, show } from '../utils/dom';
+import { $, hide, html, raw, type Safe, show } from '../utils/dom';
 import { type DvrState } from '../utils/dvr';
 import { morph } from '../utils/morph';
 import { formatDuration, formatPosition, formatTime, getProgress } from '../utils/time';
-import { t, tp } from '../i18n';
+import { t } from '../i18n';
 import {
-  AUDIO_ICON, CLOSE_ICON, MORE_ICON, NEXT_EPISODE_ICON, PAUSE_ICON, PLAY_ICON,
+  AUDIO_ICON, MORE_ICON, NEXT_EPISODE_ICON, PAUSE_ICON, PLAY_ICON,
   PREVIOUS_EPISODE_ICON, RESYNC_ICON, SEEK_ICON, SUBTITLE_ICON,
 } from './icons';
 import type { SeekThumbnail } from '../services/seek-preview';
 import { CONFIG } from '../config';
 import { InputMode } from '../navigation/input-mode';
-import type { ProgramText } from '../services/epg-translation';
-import {
-  liveSource,
-  ProgramTranslation,
-  programDescription,
-  programTitle,
-  programTitleLabel,
-  programView,
-  type ProgramView,
-} from './program-translation';
+
+interface ProgramText {
+  title: string;
+  description?: string;
+}
 
 const THUMB_WIDTH = CONFIG.PLAYER.SEEK_PREVIEW_WIDTH;
 const THUMB_HEIGHT = Math.round(THUMB_WIDTH * 9 / 16);
@@ -37,20 +32,11 @@ export interface PlayerOsdSnapshot {
   channelNumber: number;
   /** A live channel that failed to play, shown until OK retries it. */
   failure: string | null;
-  /** A VOD waiting out its reconnect backoff, which keeps the message up. */
-  reconnecting?: boolean;
   liveResyncing?: boolean;
   catchup: CatchupInfo | null;
   /** A playlist channel playing a movie file of known length. */
   movieFile: boolean;
   canResyncLive?: boolean;
-  vodTitle: string | null;
-  /** An episode's "S1 E2 · Title" under its series name in vodTitle. */
-  vodDetail: string;
-  upNextSeconds: number;
-  upNext: PlayerOsdUpNext | null;
-  /** Which episode skips are open; null when the VOD isn't an episode. */
-  episodeNav: { previous: boolean; next: boolean } | null;
   /** Which live programme chapter skips are open; null when unavailable. */
   programNav?: { previous: boolean; next: boolean; previousLabel?: string; nextLabel?: string } | null;
   dvr: DvrState | null;
@@ -84,37 +70,6 @@ export interface PlayerOsdScrub {
   thumbnail: SeekThumbnail | null;
 }
 
-export interface PlayerOsdUpNext {
-  title: string;
-  detail: string;
-  image: string;
-  /** A movie's portrait poster rather than an episode still. */
-  poster: boolean;
-}
-
-// An episode reads as its series over "S1 E2 · Title"; anything saved without
-// its series name or number keeps its whole label.
-// An item saved before it carried its episode title still has it at the end of
-// its label, `Series — S1E2 — Title`.
-const LABEL_EPISODE_TITLE = / — S\d+E\d+ — (.+)$/;
-
-export function vodHeading(item: VodQueueItem): { title: string; detail: string } {
-  const series = item.watchlistOwner?.name;
-  const meta = item.searchMeta;
-  if (series && meta?.season !== undefined && meta.episode !== undefined) {
-    const code = `S${meta.season} E${meta.episode}`;
-    const episodeTitle = item.episodeTitle ?? LABEL_EPISODE_TITLE.exec(item.title)?.[1];
-    return { title: series, detail: episodeTitle ? `${code} · ${episodeTitle}` : code };
-  }
-  return { title: item.title, detail: '' };
-}
-
-export function upNextCard(item: VodQueueItem): PlayerOsdUpNext {
-  // A movie, or an episode without a still of its own, shows a portrait poster.
-  const poster = item.kind === 'vod' || (!!item.watchlistOwner?.poster && item.poster === item.watchlistOwner.poster);
-  return { ...vodHeading(item), image: item.poster, poster };
-}
-
 export interface PlayerOsdStreamInfo {
   resolution: {
     tier: string;
@@ -138,9 +93,6 @@ export interface PlayerOsdOptions {
   onPauseToggle: () => void;
   onGoLive: () => void;
   onResync: () => void;
-  onPlayNext: () => void;
-  onCancelNext: () => void;
-  onSkipEpisode: (step: 1 | -1) => void;
   onSkipProgram?: (step: 1 | -1) => void;
   onMenu?: (section: 'main' | 'subtitles' | 'audio') => void;
   hasAudio?: () => boolean;
@@ -213,10 +165,6 @@ function airedFraction(catchup: CatchupInfo): number {
 
 export class PlayerOsd {
   private visible = false;
-  private promptSeconds = 0;
-  private promptNext: VodQueueItem | undefined;
-  private upNextPrompt: HTMLElement | null = null;
-  private promptScope: FocusScope | null = null;
   // The start of the program the live OSD shows; a timeshift that crosses
   // into another program renders it again.
   private shownProgramme: number | null = null;
@@ -240,7 +188,6 @@ export class PlayerOsd {
     container.setAttribute('data-self-activate', '');
     // eslint-disable-next-line focus/no-raw-pointer-listener -- OSD auto-hide is an activity signal, not focus
     container.addEventListener('mousemove', (e: MouseEvent) => {
-      if (this.promptSeconds && !this.visible) return;
       // A pointer over a panel must not target the hidden seek bar.
       if (!this.visible && !this.callbacks.canAutoReveal()) return;
       this.pointerX = e.clientX;
@@ -258,11 +205,6 @@ export class PlayerOsd {
       else this.show();
     });
     container.addEventListener('click', (e: MouseEvent) => {
-      if (e.target instanceof Element && this.upNextPrompt?.contains(e.target)) {
-        if (e.target.closest('[data-next-play]')) this.callbacks.onPlayNext();
-        else if (e.target.closest('[data-next-cancel]')) this.callbacks.onCancelNext();
-        return;
-      }
       this.onPointerRelease(e.clientX, e.clientY);
     });
     container.addEventListener('mousedown', (e: MouseEvent) => {
@@ -284,16 +226,8 @@ export class PlayerOsd {
     document.addEventListener('mouseup', () => this.stopRepeat());
     window.addEventListener('blur', () => this.stopRepeat());
     container.addEventListener('nav:hover', e => {
-      if (e.target instanceof Element && this.upNextPrompt?.contains(e.target)) {
-        const key = e.target.closest<HTMLElement>('button')?.dataset.key;
-        if (key && this.promptScope && Focus.owner() === this.promptScope) {
-          this.upNextPrompt.classList.remove('navigating');
-          this.promptScope.focus(key, 'pointer');
-        }
-        return;
-      }
       const button = e.target instanceof Element
-        ? e.target.closest<HTMLButtonElement>('.osd-controls button, .osd-next-episode-actions button') : null;
+        ? e.target.closest<HTMLButtonElement>('.osd-controls button') : null;
       const owner = Focus.owner();
       if (button && !button.disabled && owner?.id === 'view.player') {
         this.pointerFocus = true;
@@ -301,12 +235,10 @@ export class PlayerOsd {
       }
     });
     container.addEventListener('nav:unhover', e => {
-      if (e.target instanceof Element && this.upNextPrompt?.contains(e.target)) this.resetPromptHover();
       if (this.pointerFocus && e.target instanceof Element
-          && e.target.closest('.osd-controls, .osd-next-episode-actions')) this.releaseControls();
+          && e.target.closest('.osd-controls')) this.releaseControls();
     });
     InputMode.onPointerGone(() => {
-      this.resetPromptHover();
       this.clearPointer();
     });
     // A broken programme icon: record its URL (capture — `error` doesn't bubble)
@@ -321,76 +253,6 @@ export class PlayerOsd {
         if (this.visible) this.render();
       }
     }, true);
-    // [M6 declutter] AI program-info translation subscription retired from PlayerOsd.
-  }
-
-  setUpNextPrompt(seconds: number, next?: VodQueueItem): void {
-    if (!next) seconds = 0;
-    if (seconds === this.promptSeconds && (!seconds || next === this.promptNext)) return;
-    this.promptSeconds = seconds;
-    this.promptNext = next;
-    if (!seconds || !next) {
-      if (this.promptScope) Focus.pop(this.promptScope);
-      this.upNextPrompt?.remove();
-      this.upNextPrompt = null;
-      return;
-    }
-    const opening = !this.upNextPrompt;
-    if (!this.upNextPrompt) {
-      this.promptScope ??= Focus.register({
-        id: 'player.up_next',
-        root: () => this.upNextPrompt,
-        tier: Tier.panel,
-        when: () => !!this.upNextPrompt && !this.visible && inShownView(this.container) && this.callbacks.canAutoReveal(),
-        defaultKey: () => 'up-next-play',
-      });
-      this.upNextPrompt = document.createElement('div');
-      this.upNextPrompt.className = 'up-next-prompt';
-      this.container.appendChild(this.upNextPrompt);
-    }
-    const { title, detail } = vodHeading(next);
-    const heading = detail && !next.episodeTitle && !LABEL_EPISODE_TITLE.test(next.title)
-      ? `${detail} · ${title}` : detail || title;
-    const clock = formatPosition(seconds).padStart(5, '0');
-    morph(this.upNextPrompt, html`
-      <button data-next-play data-key="up-next-play" data-focusable>
-        <span class="up-next-action">
-          <span class="osd-next-episode-icon">${raw(PLAY_ICON)}</span>
-          <span>${next.kind === 'episode' ? t('player.nextEpisode') : t('player.nextMovie')}</span>
-          <span class="up-next-time">${clock.split('').map(c => c === ':' ? c : html`<span>${c}</span>`)}</span>
-        </span>
-        <span class="up-next-title">${heading}</span>
-      </button>
-      <button data-next-cancel data-key="up-next-cancel" data-focusable
-        aria-label="${t('common.cancel')}">${raw(CLOSE_ICON)}</button>
-    `);
-    if (opening && this.promptScope) {
-      this.promptScope.track('up-next-play', true);
-      Focus.push(this.promptScope);
-    }
-  }
-
-  private resetPromptHover(): void {
-    if (this.upNextPrompt && !this.upNextPrompt.classList.contains('navigating')
-        && this.promptScope?.focusKey === 'up-next-cancel') {
-      this.promptScope.track('up-next-play');
-    }
-  }
-
-  upNextPromptVisible(): boolean {
-    return !!this.upNextPrompt && Focus.owner() === this.promptScope;
-  }
-
-  handlePromptKey(action: Action): boolean {
-    if (!this.promptScope || !this.upNextPromptVisible()) return false;
-    if (action === 'left' || action === 'right') {
-      this.upNextPrompt?.classList.add('navigating');
-      this.promptScope.focus(action === 'left' ? 'up-next-play' : 'up-next-cancel', 'key');
-    } else if (action === 'back' || (action === 'select' && this.promptScope.focusKey === 'up-next-cancel')) {
-      this.callbacks.onCancelNext();
-    } else if (action === 'select') this.callbacks.onPlayNext();
-    else return action === 'up' || action === 'down';
-    return true;
   }
 
   isVisible(): boolean {
@@ -433,7 +295,6 @@ export class PlayerOsd {
     this.visible = false;
     this.clearPointer();
     this.releaseControls();
-    ProgramTranslation.release(this);
     const osd = $('#player-osd', this.container);
     if (osd) hide(osd);
     if (this.timer) clearTimeout(this.timer);
@@ -443,8 +304,7 @@ export class PlayerOsd {
   private renderMessage(osd: HTMLElement, message: string, state: PlayerOsdSnapshot): void {
     this.stopRepeat();
     this.releaseControls();
-    const header = state.vodTitle !== null ? this.vodHeader(state)
-      : state.channel ? this.channelHeader(state.channel, state.channelNumber) : '';
+    const header = state.channel ? this.channelHeader(state.channel, state.channelNumber) : '';
     morph(osd, html`
       ${header}
       <div class="osd-message"><span>${message}</span></div>
@@ -462,7 +322,7 @@ export class PlayerOsd {
     this.timer = null;
     // Keep the OSD up while paused (live DVR or catch-up): nothing to fall behind.
     const state = this.callbacks.getSnapshot();
-    if (state.upNextSeconds || state.playback?.paused || state.failure || state.reconnecting || state.liveResyncing) return;
+    if (state.playback?.paused || state.failure || state.liveResyncing) return;
     this.timer = setTimeout(() => this.hide(), StorageService.getPlayerOsdTimeoutMs());
   }
 
@@ -497,18 +357,8 @@ export class PlayerOsd {
       this.renderMessage(osd, t('player.resyncing'), state);
       return;
     }
-    if (state.reconnecting) {
-      this.renderMessage(osd, t('player.reconnecting'), state);
-      return;
-    }
-    if (state.vodTitle !== null) {
-      this.renderVod(osd, state);
-      return;
-    }
     if (!state.channel) return;
     const { next } = programsShown(state);
-    const source = liveSource(state.channel);
-    // [M6 declutter] AI translation requests retired from PlayerOsd (program-translation stays dormant).
     let progress: string | Safe = '';
     const lag = state.liveLag ?? 0;
     const shifted = state.dvr ? !state.dvr.atLiveEdge : !!lag;
@@ -517,7 +367,6 @@ export class PlayerOsd {
     const programme = state.catchup ?? (state.movieFile ? null : state.nowPlaying);
     const start = state.catchup ? new Date(state.catchup.start * 1000) : state.nowPlaying?.start;
     const end = state.catchup ? new Date(state.catchup.end * 1000) : state.nowPlaying?.stop;
-    const view = programme ? programView(source, programme) : null;
     if (state.catchup) {
       // Catch-up playback: show the selected programme's info. The bar tracks the
       // video's playback position (a seekable VOD), not wall-clock time.
@@ -559,9 +408,9 @@ export class PlayerOsd {
               ${icon ? html`<div class="osd-programme-art" data-key="art">${icon}</div>` : ''}
               <div class="osd-programme-detail">
                 <span class="osd-now-label">${t(status)}</span>
-                ${view && start && end ? html`
+                ${programme && start && end ? html`
                   <div class="osd-programme-title">
-                    <span class="osd-programme-title-text">${view.title}</span>${programTitleLabel(view)}
+                    <span class="osd-programme-title-text">${programme.title}</span>
                   </div>
                   <div class="osd-programme-time">
                     <span>${formatTime(start)} - ${formatTime(end)}</span>
@@ -571,9 +420,9 @@ export class PlayerOsd {
                   </div>` : ''}
               </div>
             </div>
-            ${view ? programDescription('osd-description', view) : ''}
+            ${programme?.description ? html`<div class="osd-description">${programme.description}</div>` : ''}
           </div>
-          ${next ? this.nextRow(next, programView(source, next), true) : ''}
+          ${next ? this.nextRow(next) : ''}
         </div>` : state.dvr ? html`<div class="osd-now-label">${t(status)}</div>` : ''}
       ${progress}
       ${this.controls(state)}
@@ -595,7 +444,6 @@ export class PlayerOsd {
     const osd = $('#player-osd', this.container);
     if (!osd) return;
     this.renderMessage(osd, message, this.callbacks.getSnapshot());
-    ProgramTranslation.release(this);
     // Keep the OSD visible so metadata can repaint over this once the stream
     // recovers (else "Reconnecting..." sticks) and it auto-hides otherwise.
     this.visible = true;
@@ -609,21 +457,13 @@ export class PlayerOsd {
     const state = this.callbacks.getSnapshot();
     const playback = state.playback;
     if (!playback) return;
-    if (!this.message && !state.episodeNav && !!state.programNav !== !!$('[data-program-step]', this.container)) {
+    if (!this.message && !!state.programNav !== !!$('[data-program-step]', this.container)) {
       this.render();
       return;
     }
     if (!this.message) {
       this.updateProgramButtons(state);
       this.updateSteps(state);
-    }
-    if (state.vodTitle !== null) {
-      const dur = Number.isFinite(playback.duration) ? playback.duration : 0;
-      this.setProgress(dur > 0 ? Math.min(playback.position, dur) / dur : 0);
-      const current = $('.osd-time-current', this.container);
-      if (current) current.textContent = formatPosition(playback.position);
-      this.updateScrub(state.scrub);
-      return;
     }
     const hasDvrBar = !!$('.osd-dvr-row', this.container);
     // LIVE leaves a catch-up only while its program is still on air.
@@ -789,53 +629,6 @@ export class PlayerOsd {
     `;
   }
 
-  private vodHeader(state: PlayerOsdSnapshot, extra: Safe | string = ''): Safe {
-    return html`
-      <div class="osd-channel">
-        <div class="osd-channel-name">${state.vodTitle ?? ''}</div>
-        ${extra}
-      </div>
-      ${state.vodDetail ? html`<div class="osd-vod-detail">${state.vodDetail}</div>` : ''}
-    `;
-  }
-
-  // The VOD OSD reuses the Live markup: an `.osd-channel` header (movie/episode
-  // title + shared stream-info) over the shared seekable `.osd-progress-row`.
-  private renderVod(osd: HTMLElement, state: PlayerOsdSnapshot): void {
-    if (state.upNextSeconds > 0 && state.upNext) {
-      const next = state.upNext;
-      const image = next.image && !this.failedIcons.has(next.image) ? next.image : '';
-      morph(osd, html`
-        <div class="osd-next-episode">
-          ${image ? html`
-            <div class="osd-programme-art${next.poster ? ' is-poster' : ''}" data-key="next-thumb:${image}">
-              <img class="osd-programme-icon osd-next-episode-thumb" src="${image}" alt="">
-            </div>` : ''}
-          <div class="osd-next-episode-body">
-            <div class="osd-next-episode-label">${t('player.upNext')}</div>
-            <div class="osd-channel-name osd-next-episode-title">${next.title}</div>
-            ${next.detail ? html`<div class="osd-vod-detail">${next.detail}</div>` : ''}
-            <div class="osd-next-episode-time">${tp('player.playingIn', state.upNextSeconds)}</div>
-            <div class="osd-next-episode-actions">
-              <button data-key="next-play" data-focusable data-next-play><span class="osd-next-episode-icon">${raw(PLAY_ICON)}</span><span>${t('player.playNow')}</span></button>
-              <button data-key="next-cancel" data-focusable data-next-cancel><span>${t('common.cancel')}</span></button>
-            </div>
-          </div>
-        </div>
-      `);
-      return;
-    }
-    const playback = state.playback;
-    const dur = playback && Number.isFinite(playback.duration) ? playback.duration : 0;
-    const pos = playback ? Math.min(playback.position, dur || Infinity) : 0;
-    morph(osd, html`
-      ${this.topStatus(state.streamInfo)}
-      ${this.vodHeader(state)}
-      ${this.positionRow(pos, dur, state.scrub)}
-      ${this.controls(state)}
-    `);
-  }
-
   /** The programme icon `<img>`, or nothing if it has no URL or that URL already
    *  failed to load. Keyed by URL so morph reuses a loaded icon across re-renders
    *  (no reload/flicker); the delegated error listener drops a broken one. */
@@ -845,12 +638,11 @@ export class PlayerOsd {
   }
 
   private controls(state: PlayerOsdSnapshot): Safe {
-    const live = state.vodTitle === null && !state.catchup && !state.movieFile;
+    const live = !state.catchup && !state.movieFile;
     const atEdge = live && (state.dvr?.atLiveEdge ?? !state.liveLag);
     const offset = state.dvr ? dvrOffset(state.dvr)
       : state.nowPlaying ? plainLiveRow(state.nowPlaying, state.liveLag ?? 0).offset : '';
-    const episodes = state.episodeNav;
-    const programNav = !episodes ? state.programNav ?? null : null;
+    const programNav = state.programNav ?? null;
     const steps = this.stepAvailability(state);
     const subtitles = t('player.subtitles');
     const audio = t('player.audioTrack');
@@ -865,16 +657,13 @@ export class PlayerOsd {
             : live ? html`<span class="osd-dvr-live is-live"><span>${t('common.live')}</span></span>` : ''}
         </div>
         <div class="osd-transport">
-          ${episodes ? this.episodeButton(-1, episodes.previous)
-            : programNav ? this.programButton(-1, programNav.previous, programNav.previousLabel) : ''}
+          ${programNav ? this.programButton(-1, programNav.previous, programNav.previousLabel) : ''}
           ${this.stepButton(-1, steps.back)}
           ${this.playPauseButton(state.playback?.paused ?? false)}
           ${this.stepButton(1, steps.forward)}
-          ${episodes ? this.episodeButton(1, episodes.next)
-            : programNav ? this.programButton(1, programNav.next, programNav.nextLabel) : ''}
+          ${programNav ? this.programButton(1, programNav.next, programNav.nextLabel) : ''}
         </div>
         <div class="osd-tools">
-          <!-- [M6 declutter] Green AI translate button (osd-translate) removed from OSD. -->
           ${!live || state.canResyncLive ? this.resyncButton() : ''}
           <button data-key="subtitles" data-osd-menu="subtitles"
             ${raw(this.callbacks.hasSubtitles?.() ? 'data-focusable' : 'disabled')} aria-label="${subtitles}">${controlIcon(SUBTITLE_ICON, subtitles)}</button>
@@ -934,21 +723,9 @@ export class PlayerOsd {
     else button.removeAttribute('data-focusable');
   }
 
-  // The card that counts down to the next item takes the place of the controls.
-  private cardShown(): boolean {
-    return this.visible && !!$('.osd-next-episode', this.container);
-  }
-
   private restoreControlFocus(): void {
     const owner = Focus.owner();
-    if (owner?.id !== 'view.player') return;
-    const onCard = owner.focusKey === 'next-play' || owner.focusKey === 'next-cancel';
-    if (this.cardShown() !== onCard) {
-      if (onCard) owner.track(null);
-      else owner.track('next-play', true);
-      return;
-    }
-    if (onCard || !owner.focusKey) return;
+    if (owner?.id !== 'view.player' || !owner.focusKey) return;
     if (this.container.querySelector(`.osd-controls button[data-key="${owner.focusKey}"]:enabled`)) return;
     if (!this.container.querySelector('.osd-controls [data-playpause]')) return;
     if (this.pointerFocus) this.releaseControls();
@@ -967,17 +744,6 @@ export class PlayerOsd {
       <button class="osd-dvr-btn" data-key="playpause" data-focusable data-playpause
         aria-label="${label}">
         ${controlIcon(paused ? PLAY_ICON : PAUSE_ICON, label)}
-      </button>
-    `;
-  }
-
-  // Kept, disabled, at either end of the season list so play/pause never moves.
-  private episodeButton(step: 1 | -1, enabled: boolean): Safe {
-    const label = t(step > 0 ? 'player.nextEpisode' : 'player.previousEpisode');
-    return html`
-      <button class="osd-episode-btn" data-key="episode:${step}" data-skip-episode="${step}" ${raw(enabled ? 'data-focusable' : 'disabled')}
-        aria-label="${label}">
-        ${controlIcon(step > 0 ? NEXT_EPISODE_ICON : PREVIOUS_EPISODE_ICON, label)}
       </button>
     `;
   }
@@ -1055,16 +821,12 @@ export class PlayerOsd {
     `;
   }
 
-  // What follows the program shown; a catch-up of the program on air keeps it
-  // as live does, so starting over doesn't change the OSD's height.
-  private nextRow(upcoming: Programme, view: ProgramView, onlyTarget: boolean): Safe {
+  private nextRow(upcoming: Programme): Safe {
     return html`
       <div class="osd-next">
         <span class="osd-next-label">${t('player.next')}</span>
         <span class="osd-next-time">${formatTime(upcoming.start)}</span>
-        <span class="osd-next-title">${programTitle(view, upcoming.title)}
-        </span>
-        ${onlyTarget && !view.ai && view.label ? html`<span class="program-translation-label is-title">${view.label}</span>` : ''}
+        <span class="osd-next-title">${upcoming.title}</span>
       </div>
     `;
   }
@@ -1151,13 +913,12 @@ export class PlayerOsd {
   private releaseControls(): void {
     this.pointerFocus = false;
     const owner = Focus.owner();
-    if (owner?.id === 'view.player' && owner.focusKey) owner.track(this.cardShown() ? 'next-play' : null);
+    if (owner?.id === 'view.player' && owner.focusKey) owner.track(null);
   }
 
   handleControlKey(action: Action, enter: boolean): boolean {
     const owner = Focus.owner();
     if (!this.visible || this.message || owner?.id !== 'view.player') return false;
-    if (this.cardShown()) return this.handleCardKey(action, owner);
     if (this.pointerFocus) this.releaseControls();
     if (!owner.focusKey && !(enter && action === 'down')) return false;
     if (action !== 'select') this.clearPointer();
@@ -1183,25 +944,11 @@ export class PlayerOsd {
     return true;
   }
 
-  // The other keys keep their meaning: OK on Play now, Back, and CH+/CH-.
-  private handleCardKey(action: Action, owner: FocusScope): boolean {
-    if (action === 'left' || action === 'right') {
-      this.pointerFocus = false;
-      owner.focus(action === 'left' ? 'next-play' : 'next-cancel', 'key');
-    } else if (action === 'select' && owner.focusKey === 'next-cancel') {
-      this.callbacks.onCancelNext();
-    } else {
-      return false;
-    }
-    return true;
-  }
-
   private activate(button: HTMLButtonElement): void {
     if (button.disabled) return;
     const data = button.dataset;
     if (data.step) this.callbacks.onStep?.(data.step === '1' ? 1 : -1);
     else if (data.playpause !== undefined) this.callbacks.onPauseToggle();
-    else if (data.skipEpisode) this.callbacks.onSkipEpisode(data.skipEpisode === '1' ? 1 : -1);
     else if (data.programStep) this.callbacks.onSkipProgram?.(data.programStep === '1' ? 1 : -1);
     else if (data.golive !== undefined) this.callbacks.onGoLive();
     else if (data.resync !== undefined) this.callbacks.onResync();
@@ -1216,12 +963,6 @@ export class PlayerOsd {
       this.repeated = false;
       return;
     }
-    const state = this.callbacks.getSnapshot();
-    if (state.upNextSeconds > 0) {
-      if (this.hitsControl('[data-next-play]', x, y)) this.callbacks.onPlayNext();
-      else if (this.hitsControl('[data-next-cancel]', x, y)) this.callbacks.onCancelNext();
-      return;
-    }
     if (this.seekAtPointer(x, y)) return;
     for (const button of Array.from(this.container.querySelectorAll<HTMLButtonElement>('.osd-controls button'))) {
       const rect = button.getBoundingClientRect();
@@ -1231,10 +972,6 @@ export class PlayerOsd {
       }
     }
   }
-
-  // [M6 declutter] AI translation button/action retired from PlayerOsd; kept as
-  // a no-op stub because player.ts still invokes this.osd.toggleTranslation().
-  toggleTranslation(): void {}
 
   private hitsControl(selector: string, x: number, y: number): boolean {
     const element = $(selector, this.container) as HTMLElement | null;

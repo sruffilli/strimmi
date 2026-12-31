@@ -25,12 +25,6 @@ import {
   ChannelHealthService,
   type ChannelHealthProgress,
 } from '../services/channel-health';
-import type { SettingsChanges } from '../services/setup-client';
-import { ProgramGenres } from '../services/program-genres';
-// [M6 declutter] Xtream LiveCategoryPicker, ThemeEditor, Online Subtitles, AI,
-// UploadClient, VOD proxy, Guide layout, Overlay glass, Live preview toggle,
-// and Autoplay countdown were removed from Settings UI; their dormant service
-// modules remain on disk for upstream cherry-picking.
 import { xtreamEpgUrl } from '../utils/xtream-url';
 import { genPlaylistId, isSourceEnabled, loadedSources } from '../utils/playlist';
 import { channelKey } from '../utils/channel';
@@ -1712,11 +1706,8 @@ export class Settings {
         this.cancelChannelHealthCheck();
         await activeCheck;
       }
-      // Stopped first, so a batch finishing meanwhile can't write genres back.
-      ProgramGenres.cancel();
       await clearAllCachedData();
       ChannelHealthService.reset();
-      ProgramGenres.reset();
       this.updateChannelHealthPanel();
       this.onChannelsChanged();
       await this.loadCacheUsage();
@@ -2466,10 +2457,6 @@ export class Settings {
       ?.classList.toggle('source-disabled', !enabled);
   }
 
-  // [M6 declutter] Online Subtitles and AI Settings sections were removed from
-  // the TV UI; keep this hook as a no-op so dormant SetupClient consumers stay typed.
-  applyExternalChanges(_changed: SettingsChanges): void {}
-
   private save(): void {
     const stored = StorageService.getPlaylists();
     // Read row-by-row so each row's stable id (data-id) is preserved; a row
@@ -2493,8 +2480,7 @@ export class Settings {
       ));
     }
 
-    // [M6 declutter] Preserve dormant stored Xtream and upload entries untouched
-    // because their Settings editors were removed.
+    // Preserve stored Xtream and upload entries untouched because their editors were removed.
     const preserved = stored.filter(pl => pl.source === 'upload' || pl.source === 'xtream');
     const nextSources = [...playlists, ...preserved];
     const manualEpgSources = this.manualEpgSourcesFromEditor(
@@ -2533,9 +2519,6 @@ export class Settings {
 
     this.saveShowHidden();
 
-    // [M6 declutter] Removed toggles (guide-layout, overlay-style, live-preview,
-    // up-next-timing, vod-proxy, xtream-catalog-refresh, online subtitles, AI)
-    // are intentionally not written here so dormant stored preferences stay intact.
     const tzModeBtn = $('#tz-mode .toggle-option.active', this.container);
     if (tzModeBtn?.dataset.value) StorageService.setTzMode(tzModeBtn.dataset.value as TzMode);
     const sourceByChannel: Record<string, string> = {};

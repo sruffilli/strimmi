@@ -1,4 +1,4 @@
-import { expect, routeFakeAi, type Page } from '../helpers';
+import { expect, type Page } from '../helpers';
 import { channelPlaylist } from '../fixtures/live';
 import { CONFIRMATION, confirmationShown, openTab, type Screen } from './shared';
 
@@ -108,14 +108,6 @@ export const parentalScreens: Screen[] = [
     tags: [],
     cross: [],
     followScroll: true,
-    async seed(page) {
-      // Every group flagged, half of them high-confidence, so the list scrolls.
-      await routeFakeAi(page, (user) => ({
-        flagged: (JSON.parse(user) as { items: Array<{ i: number }> }).items.map((item) => ({
-          i: item.i, verdict: item.i % 3 ? 'mature' : 'adult', confidence: item.i % 2 ? 'low' : 'high',
-        })),
-      }));
-    },
     async open(page) {
       await openParental(page);
       await page.locator('#view-parental-controls [data-parental-ai]').click();

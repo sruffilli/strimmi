@@ -7,7 +7,6 @@ import {
   type Page,
   routePlaylist,
   routeLiveManifest,
-  routeFakeAi,
   seedPlaylist,
   neuterVideo,
   measureRowTextFit,
@@ -1364,7 +1363,6 @@ test.describe('DVR', () => {
     const epg = '<?xml version="1.0" encoding="UTF-8"?><tv><channel id="ch1"><display-name>Channel 1</display-name></channel>'
       + '<programme channel="ch1" start="20240309110000 +0000" stop="20240309130000 +0000"><title>Programme 1</title></programme></tv>';
     await routePlaylist(page, m3u);
-    await routeFakeAi(page, () => ({}));
     await routeLiveManifest(page);
     await page.route('**/epg.xml', r => r.fulfill({ status: 200, contentType: 'application/xml', body: epg }));
     await pinClock(page);

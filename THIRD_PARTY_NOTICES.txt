@@ -27,16 +27,6 @@ The Shaka port's complete license and third-party NOTICE are preserved in:
 https://github.com/streaming-video-technology-alliance/common-media-library
 See the NOTICE for the original authors, licenses, and incorporated work.
 
-ASS subtitle rendering and compilation
--------------------------------------
-assjs: https://github.com/weizhenye/ASS
-Copyright (c) 2014 weizhenye; MIT.
-  licenses/assjs.txt
-ass-compiler, incorporated into the published assjs bundle:
-https://github.com/weizhenye/ass-compiler
-Copyright (c) 2017 Zhenye Wei; MIT.
-  licenses/ass-compiler.txt
-
 Compression
 -----------
 fflate: https://github.com/101arrowz/fflate
