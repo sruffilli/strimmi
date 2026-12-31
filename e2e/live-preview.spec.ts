@@ -728,7 +728,7 @@ test('Settings PiP expands fullscreen on click and D-pad OK, and stops on Stop (
   }
   await expect(page.locator(SETTINGS_PIP_SLOT)).toHaveClass(/focused/);
   await expect(page.locator('.focused')).toHaveCount(1);
-  expect(await page.locator(SETTINGS_PIP_SLOT).evaluate(el => ({
+  await expect.poll(() => page.locator(SETTINGS_PIP_SLOT).evaluate(el => ({
     bg: getComputedStyle(el).backgroundColor,
     shadow: getComputedStyle(el).boxShadow,
   }))).toEqual(expect.objectContaining({
