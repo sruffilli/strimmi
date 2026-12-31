@@ -43,7 +43,7 @@ if [ "$MODE" = "all" ]; then
   info "Running type check, lint, unit, and end-to-end tests..."
   npm run test:all
 else
-  info "Type checking (app, service, benchmarks)..."
+  info "Type checking (app, tests, service)..."
   npm run typecheck:all
 
   # webOS 4 / Chromium 53 compatibility gate (CSS features + JS APIs)

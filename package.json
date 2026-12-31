@@ -11,7 +11,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "typecheck:tests": "tsc -p tsconfig.test.json --noEmit",
-    "typecheck:all": "npm run typecheck && npm run typecheck:tests && npm run service:typecheck && tsc -p benchmarks/tsconfig.json",
+    "typecheck:all": "npm run typecheck && npm run typecheck:tests && npm run service:typecheck",
     "build": "npm run typecheck && node esbuild.config.mjs",
     "service:typecheck": "tsc -p bundled-service/tsconfig.json --noEmit && tsc -p bundled-service/src/phone-page/tsconfig.json",
     "service:build": "rm -rf build/bundled-service && tsc -p bundled-service/tsconfig.json && node scripts/service-compat-gate.mjs build/bundled-service && cp bundled-service/package.json bundled-service/src/services.json build/bundled-service/ && node scripts/build-phone-page.mjs build/bundled-service/phone-page/index.html",
@@ -31,8 +31,7 @@
     "test:e2e": "playwright test",
     "test:fuzz": "FOCUS_FUZZ=1 playwright test e2e/focus-fuzz.spec.ts",
     "test:all": "npm run typecheck:all && npm run lint && npm test && npm run test:e2e",
-    "version": "node scripts/sync-version.mjs && git add appinfo.json",
-    "bench": "node --experimental-default-type=module benchmarks/cli/main.ts"
+    "version": "node scripts/sync-version.mjs && git add appinfo.json"
   },
   "devDependencies": {
     "@mdn/browser-compat-data": "8.1.11",

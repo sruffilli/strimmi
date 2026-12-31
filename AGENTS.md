@@ -5,21 +5,6 @@ with esbuild and packaged as a webOS `.ipk`. A separate bundled webOS JS
 service (`bundled-service/`) provides LAN M3U uploads over Luna + HTTP. App
 id `com.1010010.iptv`; targets webOS 4+ (Chromium 53).
 
-## Skills
-
-Procedural workflows live in `.agents/skills/` (open Agent Skills format;
-`.claude/skills` is a symlink to it). Load the matching skill before acting:
-
-| Skill | Use when |
-| --- | --- |
-| `feature-review` | A feature is implemented and its tests pass — run it unasked. |
-| `commit` | The user asks to commit. |
-| `ui-design` | Building or restyling a view, overlay, or component, or reviewing a UI change. |
-| `ui-copy` | Adding or changing any user-visible string, naming a feature, or translating. |
-| `legacy-engine` | Adding browser APIs/polyfills, editing CSS layout or `css/legacy-*.css`, writing or debugging E2E tests. |
-| `webos-device` | Installing on a TV, or debugging what only reproduces on device. |
-| `user-choice` | Asking the user to pick, approve, or confirm anything. |
-
 ## Key rules
 
 - Modern *APIs* silently break webOS 4. `npm run lint` and the build gate
@@ -80,7 +65,7 @@ Procedural workflows live in `.agents/skills/` (open Agent Skills format;
 npm install                    # setup
 npm run typecheck              # tsc --noEmit (strict)
 npm run typecheck:tests        # unit, service, E2E tests (tsconfig.test.json)
-npm run typecheck:all          # app + tests + service + benchmarks typecheck
+npm run typecheck:all          # app + tests + service typecheck
 npm run lint                   # stylelint + eslint Chromium 53 compat gate
 npm run build                  # typecheck + esbuild bundle into dist/
 npm run preview                # build + serve dist/ at http://localhost:3000
@@ -107,7 +92,7 @@ and `tsc` strictness are real gates.
 ## CI
 
 `.github/workflows/build.yml` runs a `check` job (`typecheck:all` —
-app, `tests`, `service`, **and** `benchmarks`; `npm run lint` and the
+app, `tests`, and `service`; `npm run lint` and the
 compat gate; `vitest run`) in parallel with sharded Playwright `e2e`
 jobs (main shards plus separate shards for the slow `@sweep` navigation
 sweeps); once both pass, `package` runs the esbuild bundle,

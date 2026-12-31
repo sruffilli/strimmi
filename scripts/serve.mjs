@@ -5,8 +5,6 @@ import { LEGACY_HEADER, readLegacyAsset } from './chromium-53-simulation.mjs';
 
 const PORT = Number(process.env.PREVIEW_PORT) || 3000;
 const DIR = 'dist';
-const writeProbe = process.env.BENCHMARK_SUITE === 'cache-writes'
-  ? `(${(await import('../benchmarks/probes/cache-writes.ts')).installWriteProbe.toString()})();\n` : '';
 
 const MIME = {
   '.css': 'text/css',
@@ -38,7 +36,6 @@ createServer(async (req, res) => {
       'Cache-Control': 'no-store',
       Vary: LEGACY_HEADER,
     });
-    if (writeProbe && pathname === '/js/app-worker.js') res.write(writeProbe);
     res.end(data);
   } catch {
     res.writeHead(404);
