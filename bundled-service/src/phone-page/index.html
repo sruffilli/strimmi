@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Set up IPTV with M3U playlist URL(s) and XMLTV EPG URL(s)">
+<title>Set up IPTV</title>
+<link rel="stylesheet" href="setup.css">
+<!-- [M6 declutter] remote.css unlinked (left dormant for upstream cherry-picks). -->
+</head>
+<body>
+  <div class="language-picker">
+    <button class="language-trigger" id="language-trigger" type="button"
+      aria-label="Language" aria-haspopup="menu" aria-expanded="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M4.2 8.5c2.2 1.1 4.9 1.7 7.8 1.7s5.6-.6 7.8-1.7M4.2 15.5c2.2-1.1 4.9-1.7 7.8-1.7s5.6.6 7.8 1.7M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9c-2.4-2.5-3.6-5.5-3.6-9S9.6 5.5 12 3z"
+          fill="none" stroke="currentColor" stroke-width="1.8"/>
+      </svg>
+      <span class="language-current" id="language-current">EN</span>
+    </button>
+    <div class="language-menu" id="language-menu" role="menu" hidden></div>
+  </div>
+
+  <!-- [M6 declutter] app-tabs, remote-card, and search-card removed from phone setup UI; page goes straight to Setup after pairing. remote.ts/remote.css remain dormant on disk. -->
+
+  <div class="phone-toast" id="phone-toast" role="status" aria-live="polite" hidden></div>
+
+  <div class="card pair-card" id="pair-card" hidden>
+    <h1 class="pair-title">Connect to your TV</h1>
+    <p class="pair-instructions">Enter the 4-digit code shown on your TV.</p>
+    <form class="pair-form" id="pair-form">
+      <div class="pair-input">
+        <input class="pair-native-input" id="pair-code" type="text" inputmode="numeric"
+          pattern="[0-9]{4}" maxlength="4" autocomplete="one-time-code"
+          aria-label="Pairing code" autofocus required>
+        <span class="pair-slot" aria-hidden="true"></span>
+        <span class="pair-slot" aria-hidden="true"></span>
+        <span class="pair-slot" aria-hidden="true"></span>
+        <span class="pair-slot" aria-hidden="true"></span>
+      </div>
+      <p class="pair-status" aria-live="polite"></p>
+    </form>
+  </div>
+
+  <div class="card" id="setup-card" hidden>
+    <h1 class="title">Set up IPTV</h1>
+    <p class="subtitle">Set up IPTV with M3U playlist URL(s) and XMLTV EPG URL(s)</p>
+
+    <div class="configured-section">
+      <div class="configured-heading" data-message="configuredSources">Configured sources</div>
+      <div id="configured-list">
+        <div class="configured-empty" data-message="noConfiguredSources">No sources configured yet</div>
+      </div>
+    </div>
+
+    <div class="config-section">
+      <div class="config-heading" data-message="setupSources">Set up sources</div>
+
+      <details class="config-group" open>
+        <summary><span class="config-type">URL</span><span data-message="playlistUrl">Playlist URL</span></summary>
+        <form class="config-fields" data-action="playlist">
+          <label class="config-field">
+            <span data-message="name">Name</span>
+            <input class="config-input" name="name" type="text" placeholder="My Playlist"
+              data-placeholder-message="playlistNamePlaceholder">
+          </label>
+          <label class="config-field">
+            <span data-message="playlistUrl">Playlist URL</span>
+            <input class="config-input" name="url" type="url"
+              placeholder="https://example.com/playlist.m3u" required>
+          </label>
+          <button class="config-save" type="submit" data-message="addPlaylist">Add playlist</button>
+          <p class="config-status" aria-live="polite"></p>
+        </form>
+      </details>
+
+      <!-- [M6 declutter] Xtream account form removed from phone setup UI (backend setup action kept dormant). -->
+
+      <details class="config-group" open>
+        <summary><span class="config-type">EPG</span><span data-message="programGuideSources">Manual XMLTV sources</span></summary>
+        <form class="config-fields epg-editor" data-action="manual-epg-sources"
+          id="epg-form">
+          <div id="epg-source-list"></div>
+          <button class="epg-add" id="add-epg-source" type="button"
+            data-message="addProgramGuideSource">Add EPG source</button>
+          <button class="config-save" type="submit"
+            data-message="saveProgramGuide">Save program guide</button>
+          <p class="config-status" aria-live="polite"></p>
+        </form>
+      </details>
+
+      <!-- [M6 declutter] Online subtitles and AI Features forms removed from phone setup UI (backend setup actions kept dormant). -->
+    </div>
+    <!-- [M6 declutter] M3U file upload dropzone and uploaded playlists list removed from phone setup UI (backend /uploads route kept dormant). -->
+  </div>
+
+<script src="main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,1033 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
+import { LivePreview, type LivePreviewOptions } from './live-preview';
+import { EpgService } from '../services/epg-service';
+import { PlaylistService } from '../services/playlist-service';
+import { StorageService } from '../services/storage-service';
+import { CONFIG } from '../config';
+import type { LivePlaybackSnapshot, Programme } from '../types';
+import { setDisplayTz } from '../utils/time';
+import type { ChannelList } from './channel-list';
+import type { Player } from './player';
+import { normalizeLlmConfig } from '../services/llm/config';
+import {
+  liveSource,
+  ProgramTranslation,
+  resetProgramTranslationForTests,
+  TRANSLATION_DWELL_MS,
+  type TranslationItem,
+} from './program-translation';
+
+const { translateProgram } = vi.hoisted(() => ({ translateProgram: vi.fn() }));
+vi.mock('../services/epg-translation', () => ({
+  EPG_TRANSLATION_FEATURE: 'epg-translation',
+  translatePrograms: (items: unknown[]) => Promise.all(items.map(item =>
+    Promise.resolve(translateProgram(item)).then((text: unknown) => ({ text }), (error: unknown) => ({ error })))),
+}));
+
+vi.mock('../services/epg-service', () => ({
+  EpgService: {
+    findChannelId: vi.fn(() => 'ch1'),
+    getNowPlaying: vi.fn(),
+    getUpcoming: vi.fn(),
+  },
+}));
+
+const now = new Date('2026-09-15T20:36:00Z');
+function program(start: number, stop: number, title = 'Program 1'): Programme {
+  return {
+    start: new Date(now.getTime() + start * 60000),
+    stop: new Date(now.getTime() + stop * 60000),
+    title, description: '', category: '', icon: '',
+  };
+}
+function state(): LivePlaybackSnapshot {
+  return {
+    channel: {
+      id: 'ch1', name: 'Channel 1', url: 'http://host/ch1', logo: '',
+      group: '', extras: null, playlistIds: ['p1'],
+      catchup: '', catchupSource: '', catchupDays: 0,
+    },
+    status: 'playing', muted: false, failure: null,
+  };
+}
+
+interface LivePreviewInternals {
+  readonly focused: boolean;
+  readonly slot: HTMLElement | null;
+  applyState(state: LivePlaybackSnapshot | null): void;
+  focus(control?: 'favorite' | 'mute' | 'fullscreen'): boolean;
+  blur(): void;
+  fitPrograms(): void;
+}
+
+describe('LivePreview', () => {
+  let root: HTMLElement;
+  let preview: LivePreview;
+  let view: LivePreviewInternals;
+  let favorite: boolean;
+  let playerPlay: Mock<Player['play']>;
+  let liveSnapshot: Mock<Player['getLivePlaybackSnapshot']>;
+  let livePreviewMode: boolean;
+  let actions: {
+    isFavorite: Mock<LivePreviewOptions['isFavorite']>;
+    onFavorite: Mock<LivePreviewOptions['toggleFavorite']>;
+    onClose: Mock<Player['stop']>;
+    onMute: Mock<Player['togglePreviewMute']>;
+    onExpand: Mock<LivePreviewOptions['showPlayer']>;
+    onPlayFullscreen: Mock<LivePreviewOptions['playFullscreen']>;
+    onFocus: Mock<LivePreviewOptions['blurTabBar']>;
+    onBlur: Mock<() => void>;
+    onReturn: Mock<ChannelList['restoreFocus']>;
+    onHighlightEntryPoint: Mock<ChannelList['highlightEntryPoint']>;
+    onSetPlaying: Mock<ChannelList['setPlaying']>;
+    onTranslations: Mock<ChannelList['showPreviewTranslations']>;
+  };
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    vi.setSystemTime(now);
+    setDisplayTz('feed', 0);
+    vi.mocked(EpgService.findChannelId).mockReturnValue('ch1');
+    vi.mocked(EpgService.getNowPlaying).mockReturnValue(program(-36, 24));
+    vi.mocked(EpgService.getUpcoming).mockReturnValue([
+      program(24, 74, 'Program 2'), program(74, 114, 'Program 3'), program(114, 174, 'Program 4'),
+      program(174, 234, 'Program 5'),
+    ]);
+    root = document.createElement('aside');
+    document.body.appendChild(root);
+    favorite = false;
+    actions = {
+      isFavorite: vi.fn(() => favorite),
+      onFavorite: vi.fn(() => { favorite = !favorite; }),
+      onClose: vi.fn(), onMute: vi.fn(), onExpand: vi.fn(), onFocus: vi.fn(),
+      onPlayFullscreen: vi.fn(), onBlur: vi.fn(), onReturn: vi.fn(),
+      onHighlightEntryPoint: vi.fn(), onSetPlaying: vi.fn(),
+      onTranslations: vi.fn(),
+    };
+    playerPlay = vi.fn<Player['play']>();
+    liveSnapshot = vi.fn<Player['getLivePlaybackSnapshot']>(() => null);
+    livePreviewMode = false;
+    const player = {
+      getVideoElement: vi.fn(() => null),
+      getLivePlaybackSnapshot: liveSnapshot,
+      getCurrentIndex: vi.fn(() => 1),
+      isInLivePreview: vi.fn(() => livePreviewMode),
+      enterLivePreview: vi.fn(() => { livePreviewMode = true; }),
+      exitLivePreview: vi.fn(() => { livePreviewMode = false; }),
+      play: playerPlay,
+      stop: actions.onClose,
+      showOSD: vi.fn(),
+      togglePreviewMute: actions.onMute,
+      getAspectRatio: vi.fn(() => 'auto'),
+      onAspectRatioChange: vi.fn(),
+    } as unknown as Player;
+    const channelList = {
+      isEditing: false,
+      setPreviewFocused: vi.fn((focused: boolean) => {
+        if (!focused) actions.onBlur();
+      }),
+      restoreFocus: actions.onReturn,
+      highlightEntryPoint: actions.onHighlightEntryPoint,
+      render: vi.fn(),
+      handleBack: vi.fn(() => false),
+      setPlaying: actions.onSetPlaying,
+      showPreviewTranslations: actions.onTranslations,
+    } as unknown as ChannelList;
+    preview = new LivePreview(root, {
+      channelView: document.createElement('div'),
+      player,
+      channelList,
+      getCurrentView: () => 'channels',
+      showChannels: vi.fn(),
+      showPlayer: actions.onExpand,
+      playFullscreen: actions.onPlayFullscreen,
+      blurTabBar: actions.onFocus,
+      expansionBlocked: () => false,
+      isFavorite: actions.isFavorite,
+      toggleFavorite: actions.onFavorite,
+    });
+    view = preview as unknown as LivePreviewInternals;
+  });
+
+  afterEach(() => {
+    view.applyState(null);
+    PlaylistService.reset();
+    StorageService.setLivePreview(false);
+    root.remove();
+    vi.clearAllMocks();
+    vi.useRealTimers();
+    setDisplayTz('device', null);
+  });
+
+  it('shows current program, bounded progress, four future items and favorite state', () => {
+    view.applyState(state());
+    expect(root.querySelector('.live-preview-channel')?.textContent).toBe('Channel 1');
+    expect(root.querySelector('.live-preview-clock')?.textContent).toBe('20:36');
+    expect(root.querySelector('.live-preview-clock')?.getAttribute('datetime')).toBe('20:36');
+    expect(root.querySelector('.live-preview-slot .live-preview-badge')?.textContent).toContain('LIVE');
+    expect(root.querySelector('.live-preview-slot .live-badge')).not.toBeNull();
+    expect(root.querySelector('.live-preview-slot .live-badge-dot')).not.toBeNull();
+    expect(root.querySelector('.live-preview-title')?.textContent).toBe('Program 1');
+    expect(root.querySelector('.live-preview-time-range')?.textContent).toBe('20:00–21:00');
+    expect(root.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBe('60');
+    expect(root.querySelector('.live-preview-remaining')?.textContent).toContain('24');
+    expect(root.querySelectorAll('.live-preview-program')).toHaveLength(4);
+    expect(root.querySelector('.live-preview-program time')?.textContent).toBe('21:00–21:50');
+    expect(EpgService.getUpcoming).toHaveBeenCalledWith('ch1', CONFIG.PLAYER.LIVE_PREVIEW_UPCOMING_COUNT);
+    expect(root.querySelectorAll('button')).toHaveLength(3);
+    expect(root.querySelector('[data-preview-action="favorite"]')?.getAttribute('aria-pressed'))
+      .toBe('false');
+    expect(root.querySelector('[data-preview-action="mute"]')?.getAttribute('aria-label'))
+      .toBe('Mute');
+    expect(root.querySelector('.live-preview-legend')).toBeNull();
+  });
+
+  it('renders the 24-hour clock with minute precision', () => {
+    view.applyState(state());
+    vi.setSystemTime(new Date('2026-09-15T21:04:59Z'));
+    view.applyState(state());
+
+    expect(root.querySelector('.live-preview-clock')?.textContent).toBe('21:04');
+  });
+
+  it('preserves slot and focus through EPG changes without recreating video', () => {
+    view.applyState(state());
+    const slot = view.slot;
+    view.focus('fullscreen');
+    const focused = root.querySelector('.focused');
+    vi.setSystemTime(new Date(now.getTime() + 60000));
+    vi.mocked(EpgService.getNowPlaying).mockReturnValue(program(-1, 59, 'Program 5'));
+    view.applyState(state());
+    expect(view.slot).toBe(slot);
+    expect(root.querySelector('.focused')).toBe(focused);
+    expect(root.querySelector('.live-preview-title')?.textContent).toBe('Program 5');
+    expect(root.querySelector('video')).toBeNull();
+  });
+
+  it('retunes the same stable channel when its refreshed URL changed', () => {
+    const oldChannel = {
+      ...state().channel,
+      url: 'http://host/ch1?token=old',
+    };
+    const replacement = {
+      ...oldChannel,
+      url: 'http://host/ch1?token=new',
+    };
+    PlaylistService.channels = [replacement];
+    StorageService.setLivePreview(true);
+    liveSnapshot.mockReturnValue({ ...state(), channel: oldChannel });
+
+    preview.selectChannel(0, undefined, null, 'expand-current');
+
+    expect(playerPlay).toHaveBeenCalledWith(0, undefined, null);
+  });
+
+  it('expands when the channel already playing in preview is selected again', () => {
+    const current = state();
+    PlaylistService.channels = [current.channel];
+    StorageService.setLivePreview(true);
+    liveSnapshot.mockReturnValue(current);
+    view.applyState(current);
+
+    preview.selectChannel(0, undefined, null, 'expand-current');
+
+    expect(actions.onExpand).toHaveBeenCalledOnce();
+    expect(playerPlay).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['headers', { 'http-referrer': 'http://host/r' }],
+    ['DRM options', { 'inputstream.adaptive.license_type': 'com.microsoft.playready' }],
+  ])('switches to a same-URL channel with other %s instead of expanding', (_, extras) => {
+    const current = { ...state(), channel: { ...state().channel, extras } };
+    const plain = state().channel;
+    PlaylistService.channels = [current.channel, plain];
+    StorageService.setLivePreview(true);
+    liveSnapshot.mockReturnValue(current);
+    view.applyState(current);
+
+    preview.selectChannel(1, undefined, null, 'expand-current');
+
+    expect(actions.onExpand).not.toHaveBeenCalled();
+    expect(playerPlay).toHaveBeenCalledWith(1, undefined, null);
+  });
+
+  it('routes numeric-style fullscreen selection around live preview', () => {
+    StorageService.setLivePreview(true);
+
+    preview.selectChannel(1, undefined, { group: 'builtin:all' }, 'fullscreen');
+
+    expect(actions.onPlayFullscreen).toHaveBeenCalledWith(
+      1,
+      undefined,
+      { group: 'builtin:all' },
+    );
+    expect(playerPlay).not.toHaveBeenCalled();
+    expect(actions.onExpand).not.toHaveBeenCalled();
+  });
+
+  it('focuses the current playing channel when returning from full screen', () => {
+    StorageService.setLivePreview(true);
+    liveSnapshot.mockReturnValue(state());
+    const requestFrame = vi.spyOn(window, 'requestAnimationFrame')
+      .mockImplementation(callback => {
+        callback(0);
+        return 1;
+      });
+
+    expect(preview.returnFromFullscreen(true)).toBe(true);
+
+    expect(actions.onSetPlaying).toHaveBeenCalledWith(1);
+    expect(requestFrame).toHaveBeenCalledOnce();
+    expect(actions.onHighlightEntryPoint).toHaveBeenCalledOnce();
+    expect(actions.onReturn).not.toHaveBeenCalled();
+  });
+
+  it('keeps controls and slot during buffering and errors', () => {
+    view.applyState(state());
+    view.focus();
+    const slot = view.slot;
+    view.applyState({ ...state(), status: 'buffering' });
+    expect(view.slot).toBe(slot);
+    expect(view.focused).toBe(true);
+    expect(root.querySelector('.live-preview-message')?.textContent).toContain('Connecting');
+    view.applyState({ ...state(), status: 'error' });
+    expect(view.slot).toBe(slot);
+    expect(root.querySelectorAll('button')).toHaveLength(3);
+  });
+
+  it('shows LIVE only once the channel plays', () => {
+    view.applyState({ ...state(), status: 'loading' });
+    expect(root.querySelector('.live-preview-badge')).toBeNull();
+    view.applyState({ ...state(), status: 'error' });
+    expect(root.querySelector('.live-preview-badge')).toBeNull();
+    view.applyState(state());
+    expect(root.querySelector('.live-preview-badge')).not.toBeNull();
+  });
+
+  it('says why a failed channel failed', () => {
+    view.applyState({ ...state(), status: 'error', failure: 'Reason 1' });
+    expect(root.querySelector('.live-preview-message')?.textContent).toContain('Reason 1');
+  });
+
+  it('routes mute/fullscreen separately, with one activation per click', () => {
+    view.applyState(state());
+    root.querySelector<HTMLButtonElement>('[data-preview-action="mute"]')!.click();
+    expect(actions.onMute).toHaveBeenCalledTimes(1);
+    expect(actions.onExpand).not.toHaveBeenCalled();
+    root.querySelector<HTMLButtonElement>('[data-preview-action="fullscreen"]')!.click();
+    expect(actions.onExpand).toHaveBeenCalledTimes(1);
+    view.slot!.click();
+    expect(actions.onExpand).toHaveBeenCalledTimes(2);
+    expect(root.hasAttribute('data-self-activate')).toBe(true);
+  });
+
+  it('closes the preview with Back from focused controls', () => {
+    view.applyState(state());
+    view.focus('mute');
+    preview.handleAction('back');
+    expect(actions.onClose).toHaveBeenCalledOnce();
+    expect(actions.onReturn).not.toHaveBeenCalled();
+  });
+
+  it('toggles the current channel favorite by pointer, OK and the green key', () => {
+    view.applyState(state());
+    const button = root.querySelector<HTMLButtonElement>('[data-preview-action="favorite"]')!;
+    expect(button.querySelector('.favorite-glyph.unset')).not.toBeNull();
+    button.click();
+    expect(actions.onFavorite).toHaveBeenCalledWith(state().channel);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(button.querySelector('.favorite-glyph.set')).not.toBeNull();
+
+    preview.handleAction('select');
+    expect(actions.onFavorite).toHaveBeenCalledTimes(2);
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    preview.handleAction('green');
+    expect(actions.onFavorite).toHaveBeenCalledTimes(3);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('keeps D-pad focus between favorite, video controls and the originating list', () => {
+    view.applyState(state());
+    expect(view.focus()).toBe(true);
+    preview.handleAction('up');
+    expect(root.querySelector('.focused')?.getAttribute('data-preview-action')).toBe('favorite');
+    preview.handleAction('down');
+    expect(root.querySelector('.focused')?.getAttribute('data-preview-action')).toBe('fullscreen');
+    preview.handleAction('left');
+    preview.handleAction('select');
+    expect(actions.onMute).toHaveBeenCalledOnce();
+    preview.handleAction('up');
+    expect(root.querySelector('.focused')?.getAttribute('data-preview-action')).toBe('favorite');
+    preview.handleAction('left');
+    expect(view.focused).toBe(false);
+    expect(actions.onReturn).toHaveBeenCalledOnce();
+    expect(preview.handleAction('select')).toBe(false);
+  });
+
+  it('clears pointer focus when the pointer leaves a preview control', () => {
+    view.applyState(state());
+    const favorite = root.querySelector<HTMLElement>('[data-preview-action="favorite"]')!;
+    favorite.dispatchEvent(new CustomEvent('nav:hover', { bubbles: true }));
+    expect(favorite.classList.contains('focused')).toBe(true);
+    expect(root.querySelector('.live-preview-legend')).toBeNull();
+    favorite.dispatchEvent(new CustomEvent('nav:unhover', { bubbles: true }));
+    expect(view.focused).toBe(false);
+    expect(favorite.classList.contains('focused')).toBe(false);
+    expect(actions.onBlur).toHaveBeenCalledOnce();
+    expect(actions.onReturn).not.toHaveBeenCalled();
+  });
+
+  it('updates the mute icon and contextual hint even after losing focus', () => {
+    view.applyState({ ...state(), muted: true });
+    view.focus();
+    expect(root.querySelector('.live-preview-legend')?.textContent).toContain('Unmute');
+    expect(root.querySelector('[data-preview-action="mute"]')?.getAttribute('aria-label'))
+      .toBe('Unmute');
+    expect(root.querySelector('.live-preview-slot > .live-preview-legend')).not.toBeNull();
+    view.blur();
+    expect(root.querySelector('[aria-pressed="true"]')).not.toBeNull();
+    expect(root.querySelector('.live-preview-legend')).toBeNull();
+  });
+
+  it('keeps a cross-day group through control focus and mute rerenders', () => {
+    vi.mocked(EpgService.getUpcoming).mockReturnValue([
+      program(24, 74, 'Program 2'),
+      program(240, 300, 'Program 3'),
+    ]);
+    view.applyState(state());
+    expect(root.querySelectorAll('.live-preview-program')).toHaveLength(2);
+    expect(root.querySelector('.live-preview-day-separator')).not.toBeNull();
+
+    view.focus('mute');
+    view.applyState({ ...state(), muted: true });
+
+    expect(root.querySelector('.live-preview-slot > .live-preview-legend')).not.toBeNull();
+    expect(root.querySelectorAll('.live-preview-program')).toHaveLength(2);
+    expect(root.querySelector('.live-preview-day-separator')).not.toBeNull();
+  });
+
+  it('leaves program details empty when all EPG is absent', () => {
+    vi.mocked(EpgService.findChannelId).mockReturnValue(null);
+    view.applyState(state());
+    expect(root.querySelector('.live-preview-title')).toBeNull();
+    expect(root.querySelector('.live-preview-upcoming')).toBeNull();
+    expect(root.querySelector('.live-preview-empty')).toBeNull();
+    expect(root.querySelector('[role="progressbar"]')).toBeNull();
+  });
+
+  it('handles partial EPG and invalid durations without invented programs', () => {
+    vi.mocked(EpgService.getNowPlaying).mockReturnValue(program(1, 1));
+    vi.mocked(EpgService.getUpcoming).mockReturnValue([program(24, 24), program(25, 50)]);
+    view.applyState(state());
+    expect(root.querySelector('[role="progressbar"]')).toBeNull();
+    expect(root.querySelectorAll('.live-preview-program')).toHaveLength(1);
+  });
+
+  it('gives overlapping EPG entries distinct morph keys', () => {
+    vi.mocked(EpgService.getUpcoming).mockReturnValue([
+      program(24, 50, 'Program 2'),
+      program(24, 74, 'Program 3'),
+    ]);
+    view.applyState(state());
+    const keys = Array.from(root.querySelectorAll('.live-preview-program'))
+      .map(row => row.getAttribute('data-key'));
+    expect(new Set(keys).size).toBe(2);
+  });
+
+  it('recalculates the last visible program when the layout changes', () => {
+    const rect = (bottom: number, height: number): DOMRect => ({
+      x: 0, y: bottom - height, top: bottom - height, right: 100,
+      bottom, left: 0, width: 100, height, toJSON: () => ({}),
+    });
+    let detailsBottom = 300;
+    view.applyState(state());
+    const details = root.querySelector<HTMLElement>('.live-preview-details')!;
+    const rows = Array.from(root.querySelectorAll<HTMLElement>('.live-preview-program'));
+    vi.spyOn(details, 'getBoundingClientRect')
+      .mockImplementation(() => rect(detailsBottom, detailsBottom));
+    rows.forEach((row, index) => {
+      vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(rect(200 + index * 40, 40));
+    });
+
+    view.fitPrograms();
+
+    expect(rows[2].classList.contains('last-visible')).toBe(true);
+    expect(rows[3].style.display).toBe('none');
+
+    detailsBottom = 400;
+    preview.refreshLayout();
+
+    expect(rows[2].classList.contains('last-visible')).toBe(false);
+    expect(rows[3].classList.contains('last-visible')).toBe(true);
+    expect(rows[3].style.display).toBe('');
+  });
+
+  it('adds a date to future programs across midnight', () => {
+    vi.mocked(EpgService.getUpcoming).mockReturnValue([program(240, 300)]);
+    view.applyState(state());
+    expect(root.querySelector('.live-preview-day-separator')?.textContent).toContain('Tomorrow');
+    expect(root.querySelector('.live-preview-day-separator')?.textContent).toContain('09/16');
+    expect(root.querySelector('.live-preview-program time')?.textContent).toBe('00:36–01:36');
+  });
+
+  it('groups three sparse upcoming programs across three display days', () => {
+    vi.mocked(EpgService.getUpcoming).mockReturnValue([
+      program(240, 300, 'Program 2'),
+      program(1680, 1740, 'Program 3'),
+      program(3120, 3180, 'Program 4'),
+    ]);
+    view.applyState(state());
+    const labels = Array.from(root.querySelectorAll('.live-preview-day-separator'))
+      .map(element => element.textContent?.trim());
+    expect(labels).toEqual(['Tomorrow, 09/16', 'Thu, 09/17', 'Fri, 09/18']);
+    expect(root.querySelectorAll('.live-preview-program')).toHaveLength(3);
+  });
+
+  it('escapes all channel and programme text', () => {
+    const malicious = '<img src=x onerror=alert(1)>';
+    const value = state();
+    value.channel.name = malicious;
+    vi.mocked(EpgService.getNowPlaying).mockReturnValue(program(-10, 10, malicious));
+    vi.mocked(EpgService.getUpcoming).mockReturnValue([program(10, 60, malicious)]);
+    view.applyState(value);
+    expect(root.querySelector('img')).toBeNull();
+    expect(root.querySelector('.live-preview-channel')?.textContent).toBe(malicious);
+    expect(root.querySelector('.live-preview-title')?.textContent).toBe(malicious);
+  });
+
+  it('schedules lightweight refresh and cancels it when stopped or suspended', () => {
+    const refresh = vi.spyOn(preview, 'refresh').mockImplementation(() => {});
+    view.applyState(state());
+    view.applyState(state());
+    vi.advanceTimersByTime(CONFIG.PLAYER.LIVE_PREVIEW_REFRESH_MS);
+    expect(refresh).toHaveBeenCalledOnce();
+    view.applyState(state());
+    preview.suspend();
+    vi.advanceTimersByTime(CONFIG.PLAYER.LIVE_PREVIEW_REFRESH_MS);
+    expect(refresh).toHaveBeenCalledOnce();
+    view.applyState(null);
+    expect(root.classList.contains('hidden')).toBe(true);
+    expect(view.focus()).toBe(false);
+  });
+
+  it('clears groups-focused when live preview closes', () => {
+    const channelView = document.createElement('div');
+    channelView.classList.add('has-live-preview', 'groups-focused');
+    const localPreview = new LivePreview(root, {
+      channelView,
+      player: {
+        getVideoElement: vi.fn(() => null),
+        getLivePlaybackSnapshot: vi.fn(() => null),
+        getCurrentIndex: vi.fn(() => -1),
+        isInLivePreview: vi.fn(() => false),
+        enterLivePreview: vi.fn(),
+        exitLivePreview: vi.fn(),
+        play: vi.fn(),
+        stop: vi.fn(),
+        showOSD: vi.fn(),
+        togglePreviewMute: vi.fn(),
+        getAspectRatio: vi.fn(() => 'auto'),
+        onAspectRatioChange: vi.fn(),
+      } as unknown as Player,
+      channelList: {
+        isEditing: false,
+        setPreviewFocused: vi.fn(),
+        restoreFocus: vi.fn(),
+        highlightEntryPoint: vi.fn(),
+        render: vi.fn(),
+        handleBack: vi.fn(() => false),
+        setPlaying: vi.fn(),
+        showPreviewTranslations: vi.fn(),
+      } as unknown as ChannelList,
+      getCurrentView: () => 'channels',
+      showChannels: vi.fn(),
+      showPlayer: vi.fn(),
+      playFullscreen: vi.fn(),
+      blurTabBar: vi.fn(),
+      expansionBlocked: () => false,
+      isFavorite: () => false,
+      toggleFavorite: vi.fn(),
+    });
+    localPreview.refresh();
+    expect(channelView.classList.contains('has-live-preview')).toBe(false);
+    expect(channelView.classList.contains('groups-focused')).toBe(false);
+  });
+
+  describe('program translation', () => {
+    const titles = (items: TranslationItem[] | undefined) => (items ?? []).map(item => item.text?.title);
+    const lastSent = () => titles(actions.onTranslations.mock.calls[actions.onTranslations.mock.calls.length - 1]?.[0]);
+
+    afterEach(() => {
+      resetProgramTranslationForTests();
+      localStorage.clear();
+    });
+
+    it('hands Live what airs now and the Up next rows that fit, never a program without a title', () => {
+      vi.mocked(EpgService.getUpcoming).mockReturnValue([
+        program(24, 74, 'Program 2'), program(74, 114, ''), program(114, 174, 'Program 4'),
+        program(174, 234, 'Program 5'),
+      ]);
+      view.applyState(state());
+      expect(lastSent()).toEqual(['Program 1', 'Program 2', 'Program 4', 'Program 5']);
+
+      const rect = (bottom: number, height: number): DOMRect => ({
+        x: 0, y: bottom - height, top: bottom - height, right: 100,
+        bottom, left: 0, width: 100, height, toJSON: () => ({}),
+      });
+      const details = root.querySelector<HTMLElement>('.live-preview-details')!;
+      vi.spyOn(details, 'getBoundingClientRect').mockReturnValue(rect(300, 300));
+      root.querySelectorAll<HTMLElement>('.live-preview-program').forEach((row, index) => {
+        vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(rect(200 + index * 40, 40));
+      });
+      preview.refreshLayout();
+      expect(lastSent()).toEqual(['Program 1', 'Program 2', 'Program 4']);
+
+      view.applyState(null);
+      expect(lastSent()).toEqual([]);
+    });
+
+    it('marks only the titles the translation changed', async () => {
+      StorageService.setLlmConfig(normalizeLlmConfig({ enabled: true, baseUrl: 'http://host/v1', model: 'm1' }));
+      translateProgram.mockImplementation((item: { title: string; description: string }) => ({
+        title: item.title === 'Program 3' ? item.title : item.title.replace('Program', 'Programm'),
+        description: item.description,
+      }));
+      view.applyState(state());
+      ProgramTranslation.toggle();
+      const source = liveSource(state().channel);
+      ProgramTranslation.show(actions, ['Program 1', 'Program 2', 'Program 3'].map((title, i) => ({
+        source, text: i === 0 ? program(-36, 24) : program(24 + (i - 1) * 50, 74 + (i - 1) * 40, title),
+      })));
+      await vi.advanceTimersByTimeAsync(TRANSLATION_DWELL_MS);
+
+      const title = root.querySelector('.live-preview-title');
+      expect(title?.textContent).toBe('Programm 1');
+      expect(title?.querySelector('.ai-icon.is-title-mark')).not.toBeNull();
+      const rows = root.querySelectorAll('.live-preview-program > span');
+      expect(rows[0].textContent).toBe('Programm 2');
+      expect(rows[0].querySelector('.ai-icon.is-title-mark')).not.toBeNull();
+      expect(rows[1].textContent).toBe('Program 3');
+      expect(rows[1].querySelector('.ai-icon')).toBeNull();
+      expect(root.querySelector('[role="progressbar"]')?.getAttribute('aria-label')).toBe('Program 1');
+    });
+  });
+
+  describe('Guide PiP lifecycle', () => {
+    it('attaches video to .epg-pip-slot on epg without requiring live_preview setting and expands without reload', () => {
+      let currentView = 'player';
+      let previewMode = false;
+      const epgView = document.createElement('div');
+      const slot = document.createElement('div');
+      slot.className = 'epg-pip-slot';
+      slot.style.borderRadius = '14px';
+      slot.getBoundingClientRect = () => ({
+        left: 1376, top: 108, width: 480, height: 270,
+        right: 1856, bottom: 378, x: 1376, y: 108, toJSON: () => ({}),
+      });
+      epgView.appendChild(slot);
+      document.body.appendChild(epgView);
+
+      const video = document.createElement('video');
+      const snapshot = state();
+      const playlistsSpy = vi.spyOn(StorageService, 'getPlaylists')
+        .mockReturnValue([{ id: 'p1', name: 'P1', url: 'http://host/a' }]);
+      PlaylistService.channels = [snapshot.channel];
+      PlaylistService.allChannels = [snapshot.channel];
+      StorageService.setLivePreview(false);
+
+      const setVideoDisplay = vi.fn();
+      const onEpgPipChange = vi.fn();
+      const showEpg = vi.fn(() => { currentView = 'epg'; localPreview.refresh(); });
+      const showPlayer = vi.fn(() => {
+        localPreview.beforeViewChange('player');
+        currentView = 'player';
+        localPreview.refresh();
+      });
+      const stop = vi.fn();
+      const showOSD = vi.fn();
+      const enterLivePreview = vi.fn(() => { previewMode = true; });
+      const exitLivePreview = vi.fn(() => { previewMode = false; });
+
+      const localPreview = new LivePreview(root, {
+        channelView: document.createElement('div'),
+        epgView,
+        player: {
+          getVideoElement: vi.fn(() => video),
+          getLivePlaybackSnapshot: vi.fn(() => snapshot),
+          getCurrentIndex: vi.fn(() => 0),
+          isInLivePreview: vi.fn(() => previewMode),
+          enterLivePreview,
+          exitLivePreview,
+          play: vi.fn(),
+          stop,
+          showOSD,
+          setVideoDisplay,
+          togglePreviewMute: vi.fn(),
+          getAspectRatio: vi.fn(() => 'auto'),
+          onAspectRatioChange: vi.fn(),
+        } as unknown as Player,
+        channelList: {
+          isEditing: false,
+          setPreviewFocused: vi.fn(),
+          restoreFocus: vi.fn(),
+          highlightEntryPoint: vi.fn(),
+          render: vi.fn(),
+          handleBack: vi.fn(() => false),
+          setPlaying: vi.fn(),
+          showPreviewTranslations: vi.fn(),
+        } as unknown as ChannelList,
+        getCurrentView: () => currentView,
+        showChannels: vi.fn(),
+        showEpg,
+        onEpgPipChange,
+        showPlayer,
+        playFullscreen: vi.fn(),
+        blurTabBar: actions.onFocus,
+        expansionBlocked: () => false,
+        isFavorite: () => false,
+        toggleFavorite: vi.fn(),
+      });
+
+      expect(localPreview.returnToEpgPip()).toBe(true);
+      expect(previewMode).toBe(true);
+      expect(enterLivePreview).toHaveBeenCalled();
+      expect(stop).not.toHaveBeenCalled();
+      expect(showEpg).toHaveBeenCalledWith(0);
+      expect(epgView.classList.contains('has-epg-pip')).toBe(true);
+      expect(localPreview.isShowingEpgPip).toBe(true);
+      expect(localPreview.getEpgPipChannel()).toBe(snapshot.channel);
+      expect(localPreview.isPlayingEpgPipChannel(0)).toBe(true);
+      expect(localPreview.canResumePlayback()).toBe(true);
+      expect(onEpgPipChange).toHaveBeenLastCalledWith(snapshot.channel);
+      expect(video.style.left).toBe('1376px');
+      expect(video.style.top).toBe('108px');
+      expect(video.style.width).toBe('480px');
+      expect(video.style.height).toBe('270px');
+      expect(video.style.borderRadius).toBe('14px');
+      expect(setVideoDisplay).toHaveBeenLastCalledWith({
+        left: 1376, top: 108, width: 480, height: 270,
+      });
+
+      localPreview.expandEpgPip();
+      expect(exitLivePreview).toHaveBeenCalledOnce();
+      expect(stop).not.toHaveBeenCalled();
+      expect(epgView.classList.contains('has-epg-pip')).toBe(false);
+      expect(localPreview.isShowingEpgPip).toBe(false);
+      expect(localPreview.getEpgPipChannel()).toBeNull();
+      expect(onEpgPipChange).toHaveBeenLastCalledWith(null);
+      expect(video.style.width).toBe('');
+      expect(setVideoDisplay).toHaveBeenLastCalledWith(null);
+      expect(showOSD).toHaveBeenCalledOnce();
+
+      playlistsSpy.mockRestore();
+      epgView.remove();
+    });
+
+    it('keeps live preview alive when transitioning to epg and stops it for settings', () => {
+      const epgView = document.createElement('div');
+      const stop = vi.fn();
+      const localPreview = new LivePreview(root, {
+        channelView: document.createElement('div'),
+        epgView,
+        player: {
+          getVideoElement: vi.fn(() => null),
+          getLivePlaybackSnapshot: vi.fn(() => null),
+          getCurrentIndex: vi.fn(() => -1),
+          isInLivePreview: vi.fn(() => true),
+          enterLivePreview: vi.fn(),
+          exitLivePreview: vi.fn(),
+          play: vi.fn(),
+          stop,
+          showOSD: vi.fn(),
+          togglePreviewMute: vi.fn(),
+          getAspectRatio: vi.fn(() => 'auto'),
+          onAspectRatioChange: vi.fn(),
+        } as unknown as Player,
+        channelList: {
+          isEditing: false,
+          setPreviewFocused: vi.fn(),
+          restoreFocus: vi.fn(),
+          highlightEntryPoint: vi.fn(),
+          render: vi.fn(),
+          handleBack: vi.fn(() => false),
+          setPlaying: vi.fn(),
+          showPreviewTranslations: vi.fn(),
+        } as unknown as ChannelList,
+        getCurrentView: () => 'epg',
+        showChannels: vi.fn(),
+        showEpg: vi.fn(),
+        showPlayer: vi.fn(),
+        playFullscreen: vi.fn(),
+        blurTabBar: vi.fn(),
+        expansionBlocked: () => false,
+        isFavorite: () => false,
+        toggleFavorite: vi.fn(),
+      });
+
+      localPreview.beforeViewChange('epg');
+      expect(stop).not.toHaveBeenCalled();
+
+      localPreview.beforeViewChange('settings');
+      expect(stop).toHaveBeenCalledOnce();
+    });
+
+    it('handles Stop while Guide PiP is active', () => {
+      const epgView = document.createElement('div');
+      const snapshot = state();
+      const playlistsSpy = vi.spyOn(StorageService, 'getPlaylists')
+        .mockReturnValue([{ id: 'p1', name: 'P1', url: 'http://host/a' }]);
+      PlaylistService.channels = [snapshot.channel];
+      PlaylistService.allChannels = [snapshot.channel];
+      const stop = vi.fn();
+      const localPreview = new LivePreview(root, {
+        channelView: document.createElement('div'),
+        epgView,
+        player: {
+          getVideoElement: vi.fn(() => null),
+          getLivePlaybackSnapshot: vi.fn(() => snapshot),
+          getCurrentIndex: vi.fn(() => 0),
+          isInLivePreview: vi.fn(() => true),
+          enterLivePreview: vi.fn(),
+          exitLivePreview: vi.fn(),
+          play: vi.fn(),
+          stop,
+          showOSD: vi.fn(),
+          togglePreviewMute: vi.fn(),
+          getAspectRatio: vi.fn(() => 'auto'),
+          onAspectRatioChange: vi.fn(),
+        } as unknown as Player,
+        channelList: {
+          isEditing: false,
+          setPreviewFocused: vi.fn(),
+          restoreFocus: vi.fn(),
+          highlightEntryPoint: vi.fn(),
+          render: vi.fn(),
+          handleBack: vi.fn(() => false),
+          setPlaying: vi.fn(),
+          showPreviewTranslations: vi.fn(),
+        } as unknown as ChannelList,
+        getCurrentView: () => 'epg',
+        showChannels: vi.fn(),
+        showEpg: vi.fn(),
+        showPlayer: vi.fn(),
+        playFullscreen: vi.fn(),
+        blurTabBar: vi.fn(),
+        expansionBlocked: () => false,
+        isFavorite: () => false,
+        toggleFavorite: vi.fn(),
+      });
+
+      localPreview.refresh();
+      expect(localPreview.isShowingEpgPip).toBe(true);
+      expect(localPreview.handleAction('stop')).toBe(true);
+      expect(stop).toHaveBeenCalledOnce();
+
+      playlistsSpy.mockRestore();
+    });
+  });
+
+  describe('Settings PiP lifecycle', () => {
+    function makeCornerPipHarness() {
+      let currentView: 'epg' | 'settings' | 'player' = 'epg';
+      let previewMode = true;
+      const epgView = document.createElement('div');
+      const epgSlot = document.createElement('div');
+      epgSlot.className = 'epg-pip-slot';
+      epgSlot.style.borderRadius = '14px';
+      epgSlot.getBoundingClientRect = () => ({
+        left: 1376, top: 108, width: 480, height: 270,
+        right: 1856, bottom: 378, x: 1376, y: 108, toJSON: () => ({}),
+      });
+      epgView.appendChild(epgSlot);
+
+      const settingsView = document.createElement('div');
+      const settingsSlot = document.createElement('div');
+      settingsSlot.className = 'settings-pip-slot';
+      settingsSlot.style.borderRadius = '14px';
+      settingsSlot.getBoundingClientRect = () => ({
+        left: 1376, top: 108, width: 480, height: 270,
+        right: 1856, bottom: 378, x: 1376, y: 108, toJSON: () => ({}),
+      });
+      settingsView.appendChild(settingsSlot);
+
+      document.body.appendChild(epgView);
+      document.body.appendChild(settingsView);
+
+      const video = document.createElement('video');
+      let snapshot: LivePlaybackSnapshot | null = state();
+      const setVideoDisplay = vi.fn();
+      const onEpgPipChange = vi.fn();
+      const onSettingsPipChange = vi.fn();
+      const stop = vi.fn(() => {
+        snapshot = null;
+        previewMode = false;
+        localPreview.refresh();
+      });
+
+      const localPreview = new LivePreview(root, {
+        channelView: document.createElement('div'),
+        epgView,
+        settingsView,
+        player: {
+          getVideoElement: vi.fn(() => video),
+          getLivePlaybackSnapshot: vi.fn(() => snapshot),
+          getCurrentIndex: vi.fn(() => 0),
+          isInLivePreview: vi.fn(() => previewMode),
+          enterLivePreview: vi.fn(() => { previewMode = true; }),
+          exitLivePreview: vi.fn(() => { previewMode = false; }),
+          play: vi.fn(),
+          stop,
+          showOSD: vi.fn(),
+          setVideoDisplay,
+          togglePreviewMute: vi.fn(),
+          getAspectRatio: vi.fn(() => 'auto'),
+          onAspectRatioChange: vi.fn(),
+        } as unknown as Player,
+        channelList: {
+          isEditing: false,
+          setPreviewFocused: vi.fn(),
+          restoreFocus: vi.fn(),
+          highlightEntryPoint: vi.fn(),
+          render: vi.fn(),
+          handleBack: vi.fn(() => false),
+          setPlaying: vi.fn(),
+          showPreviewTranslations: vi.fn(),
+        } as unknown as ChannelList,
+        getCurrentView: () => currentView,
+        showChannels: vi.fn(),
+        showEpg: vi.fn(),
+        onEpgPipChange,
+        onSettingsPipChange,
+        showPlayer: vi.fn(),
+        playFullscreen: vi.fn(),
+        blurTabBar: vi.fn(),
+        expansionBlocked: () => false,
+        isFavorite: () => false,
+        toggleFavorite: vi.fn(),
+      });
+
+      return {
+        localPreview,
+        epgView,
+        settingsView,
+        epgSlot,
+        settingsSlot,
+        video,
+        setVideoDisplay,
+        onEpgPipChange,
+        onSettingsPipChange,
+        stop,
+        getSnapshot: () => snapshot,
+        setView: (next: 'epg' | 'settings' | 'player') => { currentView = next; },
+        cleanup: () => {
+          epgView.remove();
+          settingsView.remove();
+        },
+      };
+    }
+
+    it('transitions Guide PiP <-> Settings PiP with zero fullscreen flash and no reload', () => {
+      const h = makeCornerPipHarness();
+      const snapshot = h.getSnapshot()!;
+      const playlistsSpy = vi.spyOn(StorageService, 'getPlaylists')
+        .mockReturnValue([{ id: 'p1', name: 'P1', url: 'http://host/a' }]);
+      PlaylistService.channels = [snapshot.channel];
+      PlaylistService.allChannels = [snapshot.channel];
+      StorageService.setLivePreview(false);
+
+      h.localPreview.refresh();
+      expect(h.localPreview.isShowingEpgPip).toBe(true);
+      expect(h.localPreview.isShowingCornerPip).toBe(true);
+      expect(h.localPreview.isShowingSettingsPip).toBe(false);
+      expect(h.epgView.classList.contains('has-epg-pip')).toBe(true);
+      expect((h.localPreview as unknown as LivePreviewInternals).slot).toBe(h.epgSlot);
+
+      h.setVideoDisplay.mockClear();
+      h.localPreview.beforeViewChange('settings');
+      expect(h.stop).not.toHaveBeenCalled();
+
+      h.setView('settings');
+      h.localPreview.refresh();
+      expect(h.stop).not.toHaveBeenCalled();
+      expect(h.setVideoDisplay).not.toHaveBeenCalledWith(null);
+      expect(h.epgView.classList.contains('has-epg-pip')).toBe(false);
+      expect(h.settingsView.classList.contains('has-settings-pip')).toBe(true);
+      expect(h.localPreview.isShowingEpgPip).toBe(false);
+      expect(h.localPreview.isShowingSettingsPip).toBe(true);
+      expect(h.localPreview.isShowingCornerPip).toBe(true);
+      expect(h.localPreview.isShowing).toBe(true);
+      expect(h.localPreview.getSettingsPipChannel()).toBe(snapshot.channel);
+      expect(h.localPreview.canResumePlayback()).toBe(true);
+      expect(h.onEpgPipChange).toHaveBeenLastCalledWith(null);
+      expect(h.onSettingsPipChange).toHaveBeenLastCalledWith(snapshot.channel);
+      expect((h.localPreview as unknown as LivePreviewInternals).slot).toBe(h.settingsSlot);
+      expect(h.setVideoDisplay).toHaveBeenLastCalledWith({
+        left: 1376, top: 108, width: 480, height: 270,
+      });
+
+      h.setVideoDisplay.mockClear();
+      h.localPreview.beforeViewChange('epg');
+      h.setView('epg');
+      h.localPreview.refresh();
+      expect(h.stop).not.toHaveBeenCalled();
+      expect(h.setVideoDisplay).not.toHaveBeenCalledWith(null);
+      expect(h.settingsView.classList.contains('has-settings-pip')).toBe(false);
+      expect(h.epgView.classList.contains('has-epg-pip')).toBe(true);
+      expect(h.localPreview.isShowingSettingsPip).toBe(false);
+      expect(h.localPreview.isShowingEpgPip).toBe(true);
+      expect(h.onSettingsPipChange).toHaveBeenLastCalledWith(null);
+      expect(h.onEpgPipChange).toHaveBeenLastCalledWith(snapshot.channel);
+      expect((h.localPreview as unknown as LivePreviewInternals).slot).toBe(h.epgSlot);
+
+      playlistsSpy.mockRestore();
+      h.cleanup();
+    });
+
+    it('closes Settings PiP on Stop, stops when source is disabled, and restores on suspend/refresh', () => {
+      const h = makeCornerPipHarness();
+      const snapshot = h.getSnapshot()!;
+      const playlistsSpy = vi.spyOn(StorageService, 'getPlaylists')
+        .mockReturnValue([{ id: 'p1', name: 'P1', url: 'http://host/a' }]);
+      PlaylistService.channels = [snapshot.channel];
+      PlaylistService.allChannels = [snapshot.channel];
+
+      h.setView('settings');
+      h.localPreview.refresh();
+      expect(h.localPreview.isShowingSettingsPip).toBe(true);
+
+      h.setVideoDisplay.mockClear();
+      h.localPreview.suspend();
+      h.localPreview.refresh();
+      h.localPreview.refreshLayout();
+      expect(h.localPreview.isShowingSettingsPip).toBe(true);
+      expect(h.setVideoDisplay).toHaveBeenLastCalledWith({
+        left: 1376, top: 108, width: 480, height: 270,
+      });
+
+      expect(h.localPreview.handleAction('stop')).toBe(true);
+      expect(h.stop).toHaveBeenCalledOnce();
+      expect(h.localPreview.isShowingSettingsPip).toBe(false);
+      expect(h.settingsView.classList.contains('has-settings-pip')).toBe(false);
+      expect(h.onSettingsPipChange).toHaveBeenLastCalledWith(null);
+
+      playlistsSpy.mockRestore();
+      h.cleanup();
+
+      const h2 = makeCornerPipHarness();
+      const snap2 = h2.getSnapshot()!;
+      const disabledSpy = vi.spyOn(StorageService, 'getPlaylists')
+        .mockReturnValue([{ id: 'p1', name: 'P1', url: 'http://host/a', enabled: false }]);
+      PlaylistService.channels = [snap2.channel];
+      PlaylistService.allChannels = [snap2.channel];
+      h2.setView('settings');
+      h2.localPreview.refresh();
+      expect(h2.stop).toHaveBeenCalledOnce();
+      expect(h2.localPreview.isShowingSettingsPip).toBe(false);
+
+      disabledSpy.mockRestore();
+      h2.cleanup();
+    });
+  });
+});

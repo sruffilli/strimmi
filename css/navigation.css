@@ -1,0 +1,148 @@
+.row-focus-layer {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.row-focus-band {
+  display: block;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+/* Paint selection fills behind the moving glow (-1), not over its edges. */
+.group-item.active:not(.focused)::before,
+.group-item.grabbed:not(.focused)::before,
+.channel-item.playing:not(.focused)::before,
+.channel-item.grabbed:not(.focused)::before,
+.channel-item.favorite-selected:not(.focused)::before,
+.sidebar-ch-item.playing::before {
+  content: '';
+  position: absolute;
+  z-index: -2;
+  top: -2px;
+  right: -2px;
+  bottom: -2px;
+  left: -2px;
+  border-radius: inherit;
+  background: var(--row-selection-fill);
+  pointer-events: none;
+}
+
+.channel-focus-band,
+.group-focus-band,
+.menu-focus-band,
+.sidebar-focus-band {
+  background: var(--focus-bg) !important;
+  border: none;
+  border-radius: 14px;
+  box-shadow: var(--focus-shadow);
+}
+
+/* Keep row text and icons crisp over the solid luminous focus band. */
+.group-item.focused,
+.group-item.active.focused,
+.channel-item.focused,
+.channel-item.playing.focused,
+.sidebar-ch-item.focused,
+.sidebar-ch-item.playing.focused,
+.menu-item.focused,
+.settings-nav-list .settings-nav-item.focused,
+.settings-nav-list .settings-nav-item.active.focused {
+  color: var(--focus-ink) !important;
+}
+
+.group-item.focused .group-name,
+.group-item.focused .group-icon,
+.channel-item.focused .channel-name,
+.channel-item.focused .channel-name .favorite-glyph,
+.channel-item.focused .playing-indicator,
+.sidebar-ch-item.focused .ch-name {
+  color: var(--focus-ink) !important;
+}
+
+.group-item.focused .group-count,
+.channel-item.focused .channel-number,
+.channel-item.focused .channel-now,
+.channel-item.focused .channel-remaining,
+.sidebar-ch-item.focused .sidebar-ch-num,
+.sidebar-ch-item.focused .sidebar-ch-prog,
+.sidebar-ch-item.focused .ch-num,
+.sidebar-ch-item.focused .ch-now,
+.menu-item.focused .menu-item-value {
+  color: var(--focus-ink-sub) !important;
+}
+
+.group-item.focused svg,
+.channel-item.focused svg,
+.sidebar-ch-item.focused svg,
+.menu-item.focused svg,
+.settings-nav-list .settings-nav-item.focused svg {
+  color: var(--focus-ink);
+}
+
+/* Parking or clearing the row's ring hides the band immediately, even mid-slide. */
+.focused ~ .row-focus-layer {
+  overflow: visible;
+}
+
+.focused ~ .row-focus-layer .row-focus-band {
+  opacity: 1;
+  transition: transform var(--transition), opacity var(--transition);
+}
+
+[data-focusable] {
+  transition: border-color var(--transition), box-shadow var(--transition), background var(--transition);
+  outline: none;
+  cursor: pointer;
+}
+
+[data-focusable]:not(.catalog-tile):not(.detail-icon-btn):not(.catalog-remove-mark):not(.episode-row):not(.group-item):not(.channel-item):not(.sidebar-ch-item):not(.menu-item):not(.settings-nav-item):not(.epg-channel-item):not(.epg-pip-slot):not(.settings-pip-slot).focused {
+  background: var(--focus-bg);
+  color: var(--focus-ink);
+  border-color: var(--focus-bg) !important;
+  box-shadow: var(--focus-shadow);
+  z-index: 10;
+}
+
+/* Align player sidebar playlist tabs with channel-list playlist tabs. */
+[data-sidebar-playlist].focused {
+  border-color: var(--focus-bg) !important;
+}
+
+.btn.focused {
+  background: var(--focus-bg);
+  border-color: var(--focus-bg) !important;
+  color: var(--focus-ink);
+  box-shadow: var(--focus-shadow);
+}
+
+.btn-danger.focused,
+.confirmation-btn.danger.focused {
+  color: #fff;
+  background: var(--danger);
+  border-color: var(--danger) !important;
+  box-shadow:
+    0 0 0 3px rgb(var(--danger-rgb) / 0.24),
+    0 0 20px rgb(var(--danger-rgb) / 0.35);
+}
+
+.settings-input.focused {
+  border-color: var(--focus-bg) !important;
+  background: var(--bg-primary);
+  color: var(--text-primary);
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.epg-programme.focused {
+  background: var(--focus-bg) !important;
+  color: var(--focus-ink) !important;
+  border-color: var(--focus-bg) !important;
+  box-shadow: var(--focus-shadow);
+  z-index: 10;
+}

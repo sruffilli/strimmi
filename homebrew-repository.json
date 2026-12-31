@@ -1,0 +1,12 @@
+{
+  "packages": [
+    {
+      "id": "com.1010010.iptv",
+      "title": "Strimmi",
+      "iconUri": "https://raw.githubusercontent.com/sruffilli/strimmi/main/assets/icon130.png",
+      "manifestUrl": "https://github.com/sruffilli/strimmi/releases/latest/download/com.1010010.iptv.manifest.json",
+      "fullDescriptionUrl": "https://github.com/sruffilli/strimmi#readme",
+      "shortDescription": "Strimmi - TV-first 10-foot M3U live IPTV player for LG webOS with persistent PiP, XMLTV timeline guide, and live DVR."
+    }
+  ]
+}

@@ -1,0 +1,1117 @@
+.channel-view {
+  position: relative;
+  display: flex;
+  height: 100%;
+  background: var(--bg-primary);
+}
+
+.sidebar {
+  width: 400px;
+  background: var(--bg-primary);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 24px 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.channel-count {
+  font-size: 21px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.channel-edit-btn {
+  width: 48px;
+  height: 48px;
+  padding: 11px;
+  color: var(--text-muted);
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: 999px;
+}
+
+.channel-edit-btn-spacer {
+  width: 48px;
+  height: 48px;
+  flex-shrink: 0;
+}
+
+.channel-edit-btn:hover {
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+}
+
+.channel-edit-btn.focused {
+  color: var(--focus-ink);
+  background: var(--focus-bg);
+  border-color: var(--focus-bg) !important;
+  box-shadow: var(--focus-shadow);
+}
+
+/* The EPG actions folded out of an overflowing edit toolbar, in a menu
+   drawn above the bar like the group picker's panel. */
+.edit-epg-menu {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  z-index: 20;
+  min-width: 320px;
+  padding: 8px;
+  background: var(--bg-secondary);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+
+.edit-epg-menu .group-picker-option {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+}
+
+/* Grows with the option's text, which is larger than the bar's. */
+.edit-epg-menu .edit-action-icon {
+  flex-shrink: 0;
+  width: calc(22px * var(--font-scale));
+  height: calc(22px * var(--font-scale));
+  margin-right: 12px;
+}
+
+.channel-edit-btn img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: scaleX(-1);
+  filter: grayscale(1) brightness(1.1) opacity(0.72);
+}
+
+.channel-edit-btn.focused img {
+  filter: grayscale(1) brightness(0.18);
+}
+
+/* Playlist tabs */
+.playlist-tabs {
+  display: flex;
+  gap: 6px;
+  padding: 10px 12px 0;
+  border-bottom: 1px solid var(--border);
+  flex-shrink: 0;
+  overflow-x: auto;
+}
+
+.playlist-tab {
+  padding: 12px 18px;
+  font-size: 20px;
+  color: var(--text-secondary);
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+  transition: var(--transition);
+  white-space: nowrap;
+  flex-shrink: 0;
+  border: 2px solid transparent;
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+
+.playlist-tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+  background: var(--bg-tertiary);
+}
+
+.playlist-tab.focused {
+  color: var(--focus-ink);
+  border-color: transparent !important;
+  background: var(--focus-bg);
+  box-shadow: var(--focus-shadow);
+}
+
+/* GROUP_LIST_PADDING in channel-list.ts must stay this top padding. */
+.group-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 8px 12px;
+}
+
+.group-list-spacer {
+  position: relative;
+  z-index: 0;
+}
+
+/* Fixed height: the group list is virtualized, so GROUP_ROW_STRIDE in
+   channel-list.ts must stay this height plus the 8px vertical margin. */
+.group-item,
+.group-focus-band {
+  height: 74px;
+  margin: 4px 0;
+}
+
+.group-item {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  padding: 14px 20px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  gap: 14px;
+}
+
+.group-item.active {
+  --row-selection-fill: var(--bg-tertiary);
+  border-color: var(--accent-dim);
+}
+
+.group-icon {
+  font-size: 22px;
+  width: 30px;
+  text-align: center;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.group-icon .group-logo {
+  width: 26px;
+  height: 26px;
+  object-fit: contain;
+  display: block;
+}
+
+.group-icon .group-fallback-icon {
+  width: 1.25em;
+  height: 1.25em;
+  display: block;
+  transform: translate(-0.125em, -0.075em);
+}
+
+.group-name {
+  flex: 1;
+  font-size: 26px;
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.group-count {
+  font-size: 20px;
+  color: var(--text-muted);
+  min-width: 44px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.group-item.focused .group-name,
+.group-item.focused .group-icon {
+  color: var(--focus-ink);
+}
+
+.group-item.focused .group-count {
+  color: var(--focus-ink-sub);
+}
+
+/* Channel main area */
+.channel-main {
+  --channel-row-height: 116px;
+  --catchup-row-height: 124px;
+  flex: 1;
+  overflow-y: auto;
+  overflow-anchor: none;
+  padding: 16px 64px 24px 28px;
+}
+
+#view-channels.has-live-preview .channel-main {
+  padding: 16px 28px 64px 64px;
+}
+
+.channel-main::-webkit-scrollbar,
+.group-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.channel-main::-webkit-scrollbar-track,
+.group-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.channel-main::-webkit-scrollbar-thumb,
+.group-list::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.14);
+  border-radius: 3px;
+}
+
+[data-theme="daylight"] .channel-main::-webkit-scrollbar-thumb,
+[data-theme="pastel-latte"] .channel-main::-webkit-scrollbar-thumb,
+[data-theme="paper-light"] .channel-main::-webkit-scrollbar-thumb,
+[data-theme="daylight"] .group-list::-webkit-scrollbar-thumb,
+[data-theme="pastel-latte"] .group-list::-webkit-scrollbar-thumb,
+[data-theme="paper-light"] .group-list::-webkit-scrollbar-thumb {
+  background: rgba(20, 24, 33, 0.14);
+}
+
+#view-channels.has-live-preview .channel-main::-webkit-scrollbar {
+  width: 0;
+}
+
+.channel-scroll-indicator {
+  position: absolute;
+  top: 16px;
+  right: 4px;
+  bottom: 60px;
+  z-index: 9;
+  display: none;
+  width: 13px;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 140ms ease;
+}
+
+#view-channels.has-live-preview .channel-scroll-indicator {
+  display: block;
+}
+
+.channel-scroll-indicator.visible {
+  opacity: 1;
+}
+
+.channel-scroll-thumb {
+  width: 6px;
+  margin-left: 13px;
+  border-radius: 3px;
+  background: var(--scrollbar-thumb);
+  transition: margin-left 180ms ease;
+}
+
+.channel-scroll-indicator.visible .channel-scroll-thumb {
+  margin-left: 6px;
+}
+
+.has-channel-hints .channel-main {
+  padding-bottom: 64px;
+}
+
+.channel-list-scroll {
+  position: relative;
+  z-index: 0;
+}
+
+.recent-item + .recent-item {
+  margin-top: 8px;
+}
+
+.channel-list-scroll.recent-list .channel-item {
+  position: relative;
+}
+
+.channel-list-spacer {
+  position: relative;
+  width: 100%;
+}
+
+/* Fixed height: the channel list is virtualized, so CHANNEL_ROW_STRIDE in
+   channel-list.ts must stay this height plus the 8px row gap. */
+.channel-item {
+  position: absolute;
+  left: 0;
+  right: 0;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  padding: 6px 20px;
+  border-radius: 14px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  gap: 18px;
+  height: var(--channel-row-height);
+}
+
+.channel-item[data-focusable],
+.group-item[data-focusable] {
+  transition: none;
+}
+
+.group-focus-band,
+.channel-focus-band {
+  background: var(--focus-bg);
+}
+
+.channel-focus-band {
+  height: var(--channel-row-height);
+}
+
+.group-item.hidden-entry.focused ~ .row-focus-layer .group-focus-band,
+.channel-item.hidden-entry.focused ~ .row-focus-layer .channel-focus-band {
+  opacity: 0.45;
+}
+
+.recent-catchup.focused ~ .row-focus-layer .channel-focus-band {
+  height: var(--catchup-row-height);
+}
+
+.channel-item[data-focusable].focused,
+.group-item[data-focusable].focused {
+  background: transparent;
+  border-color: transparent !important;
+  box-shadow: none;
+}
+
+.channel-item.playing {
+  --row-selection-fill: rgb(var(--accent-rgb) / 0.1);
+  border-color: var(--accent-dim);
+}
+
+.channel-item.recent-catchup {
+  height: var(--catchup-row-height);
+}
+
+.channel-number {
+  font-size: 22px;
+  color: var(--text-muted);
+  min-width: 56px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.channel-main .channel-logo-wrap {
+  --logo-size: 62px;
+}
+
+.channel-main .channel-logo-placeholder {
+  font-size: 26px;
+}
+
+.channel-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.channel-name {
+  font-size: 30px;
+  line-height: 1.2;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.channel-name .favorite-glyph {
+  width: 22px;
+  height: 22px;
+  margin-right: 8px;
+  vertical-align: -3px;
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linejoin: round;
+  color: var(--accent);
+}
+
+.channel-now {
+  font-size: 23px;
+  line-height: 1.25;
+  color: var(--text-secondary);
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.channel-progress-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 4px;
+}
+
+.channel-progress {
+  flex: 1;
+  height: 4px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.channel-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+.channel-remaining {
+  flex-shrink: 0;
+  font-size: 21px;
+  line-height: 1;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+
+.channel-item.focused .channel-name {
+  color: var(--focus-ink);
+}
+
+.channel-item.focused .channel-name .favorite-glyph {
+  color: var(--accent-dim);
+}
+
+.channel-item.focused .channel-number,
+.channel-item.focused .channel-now,
+.channel-item.focused .channel-remaining {
+  color: var(--focus-ink-sub);
+}
+
+.channel-item.focused .channel-progress,
+.channel-item.focused .recent-progress {
+  background: rgba(11, 13, 18, 0.16);
+}
+
+.channel-item.focused .channel-progress-fill,
+.channel-item.focused .recent-progress-fill {
+  background: var(--accent-dim);
+}
+
+.recent-kind-badge {
+  flex-shrink: 0;
+  padding: 5px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.recent-kind-badge.live {
+  color: var(--accent);
+}
+
+.recent-kind-badge.catchup {
+  color: var(--text-secondary);
+}
+
+.channel-item.focused .recent-kind-badge {
+  color: var(--focus-ink-sub);
+  border-color: rgba(11, 13, 18, 0.25);
+}
+
+.recent-progress {
+  width: 100%;
+  height: 4px;
+  margin-top: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border);
+}
+
+.recent-progress-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+
+/* Keep browse mode calm: hide noisy pulsing dot visually while keeping pulse keyframes for motion tests. */
+.playing-indicator {
+  display: none;
+  font-size: 20px;
+  color: var(--accent);
+  animation: pulse 1.5s ease-in-out infinite;
+}
+
+.playing-indicator-icon {
+  width: 1.25em;
+  height: 1.25em;
+  display: block;
+  transform: translate(-0.125em, -0.075em);
+}
+
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}
+
+/* Hide edit/health metadata clutter outside channel edit mode. */
+.channel-view:not(.editing) .epg-mapped-badge,
+.channel-view:not(.editing) .epg-offset-badge,
+.channel-view:not(.editing) .hidden-badge,
+.channel-view:not(.editing) .channel-health-status {
+  display: none;
+}
+
+/* --- Channel list edit mode (reorder / hide / rename / regroup) */
+
+.channel-item.hidden-entry,
+.group-item.hidden-entry {
+  opacity: 0.45;
+}
+
+.channel-item.grabbed,
+.group-item.grabbed {
+  --row-selection-fill: rgb(var(--accent-rgb) / 0.16);
+  border-color: var(--accent);
+  cursor: grabbing;
+}
+
+.channel-item.favorite-selected {
+  --row-selection-fill: rgb(var(--accent-rgb) / 0.16);
+  border-color: var(--accent);
+}
+
+.favorite-managing .channel-item {
+  user-select: none;
+}
+
+.favorite-checkbox {
+  width: 28px;
+  height: 28px;
+  flex-shrink: 0;
+  border: 2px solid var(--text-muted);
+  border-radius: calc(var(--radius) * 0.75);
+  color: var(--bg-primary);
+}
+
+.favorite-selected .favorite-checkbox {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.favorite-checkbox svg {
+  width: 20px;
+  height: 20px;
+}
+
+.editing .channel-item,
+.editing .group-item[data-group^="source:"] {
+  cursor: grab;
+  user-select: none;
+}
+
+.hidden-badge {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.channel-source-name {
+  font-style: italic;
+}
+
+.edit-text-input {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 10px;
+  font-size: 20px;
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+  border: 2px solid var(--accent);
+  border-radius: var(--radius);
+}
+
+.channel-item .edit-text-input {
+  font-size: 30px;
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+.group-item .edit-text-input {
+  font-size: 26px;
+}
+
+.edit-hints {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 400px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 12px 24px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-secondary);
+}
+
+#view-channels.has-live-preview .edit-hints {
+  left: 0;
+}
+
+#view-channels.has-live-preview.groups-focused .edit-hints {
+  left: 400px;
+}
+
+.edit-hint {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.preview-list-hints {
+  /* Opaque quiet single-line bar so scrolling rows never bleed through hints. */
+  min-height: calc(48px * var(--font-scale));
+  padding: 8px 64px;
+  border-top: 1px solid var(--border);
+  background: var(--bg-primary);
+}
+
+.preview-list-hints .preview-list-context {
+  opacity: 0.72;
+}
+
+.preview-list-hints .edit-hint {
+  color: var(--text-muted);
+}
+
+.preview-list-hints .edit-key.key-ok,
+.preview-list-hints .edit-key.key-back {
+  color: var(--text-secondary);
+  background: transparent;
+  border-color: var(--border);
+}
+
+.preview-list-context {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 24px;
+}
+
+.preview-list-hints svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.edit-action {
+  padding: 6px 8px;
+  font-family: inherit;
+  background: transparent;
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+}
+
+.edit-action:hover,
+.edit-action.focused {
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+}
+
+/* The AI mark stands where a color key's cap would. */
+.preview-list-hints .ai-icon {
+  width: 22px;
+  height: 22px;
+  margin-right: 0;
+}
+
+.preview-list-hints .ai-icon svg {
+  fill: currentColor;
+  stroke: none;
+}
+
+/* Hovers like the Guide's clickable hint (epg.css); its box overhangs so its
+   label sits where a plain hint's would. */
+.preview-list-hints .preview-list-translate {
+  margin-right: -10px;
+  margin-left: -10px;
+}
+
+.edit-action[data-edit-action="yellow"] {
+  gap: 0;
+}
+
+/* A long AI check label is cut short rather than push Done off the bar. */
+.edit-action[data-tidy-action] {
+  flex-shrink: 1;
+  min-width: 0;
+}
+
+.edit-action[data-tidy-action] > * {
+  flex-shrink: 0;
+}
+
+.edit-action[data-tidy-action] > .edit-tidy-label {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.edit-key-separator {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+}
+
+.edit-action[data-edit-action="yellow"] .key-back {
+  margin-right: 8px;
+}
+
+.edit-key {
+  width: 14px;
+  height: 14px;
+  border-radius: calc(var(--radius) * 0.5);
+}
+
+.edit-key.key-red { background: var(--remote-key-red); }
+.edit-key.key-green { background: var(--remote-key-green); }
+.edit-key.key-yellow { background: var(--remote-key-yellow); }
+.edit-key.key-blue { background: var(--remote-key-blue); }
+
+.edit-key.key-ok,
+.edit-key.key-back {
+  width: auto;
+  height: auto;
+  padding: 2px 10px;
+  font-size: 20px;
+  color: var(--text-primary);
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border);
+}
+
+.edit-key.key-back {
+  display: inline-flex;
+  width: 30px;
+  height: 22px;
+  padding: 1px 4px;
+}
+
+.edit-key.key-back svg {
+  width: 100%;
+  height: 100%;
+  transform: translateY(-2px);
+}
+
+.group-picker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 20;
+  width: 520px;
+  max-height: 70%;
+  overflow-y: auto;
+  padding: 20px;
+  transform: translate(-50%, -50%);
+  background: var(--bg-secondary);
+  border: 2px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.5);
+}
+
+.group-picker-title {
+  margin-bottom: 12px;
+  font-size: 22px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.group-picker-option {
+  padding: 12px 16px;
+  font-size: 20px;
+  color: var(--text-primary);
+  border: 2px solid transparent;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+
+.epg-mapping-picker {
+  top: 40px;
+  width: 780px;
+  max-width: 80vw;
+  max-height: 78%;
+  padding: 28px;
+  overflow: hidden;
+  transform: translateX(-50%);
+}
+
+.epg-mapping-picker.keyboard-visible .epg-mapping-list {
+  max-height: 24vh;
+}
+
+.epg-mapping-heading {
+  margin-bottom: 20px;
+}
+
+.epg-mapping-heading .group-picker-title {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 28px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.epg-mapping-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 58px;
+  box-sizing: border-box;
+  margin-bottom: 18px;
+  padding: 0 18px;
+  color: var(--text-muted);
+  background: var(--bg-tertiary);
+  border: 2px solid transparent;
+  border-radius: calc(var(--radius) * 1.25);
+  transition: var(--transition);
+}
+
+.epg-mapping-search-wrap:focus-within {
+  color: var(--accent);
+  background: rgb(var(--accent-rgb) / 0.1);
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px var(--focus-glow);
+}
+
+.epg-mapping-search-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+}
+
+.epg-mapping-search-icon svg {
+  width: 100%;
+  height: 100%;
+}
+
+.epg-mapping-search {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  color: var(--text-primary);
+  background: transparent;
+  border: 0;
+  outline: 0;
+  font: inherit;
+  font-size: 22px;
+}
+
+.epg-mapping-search::placeholder {
+  color: var(--text-muted);
+}
+
+.epg-mapping-list {
+  max-height: 420px;
+  overflow-y: auto;
+  padding-right: 8px;
+  border-top: 1px solid var(--border);
+  transition: max-height var(--transition);
+}
+
+.epg-mapping-spacer {
+  position: relative;
+}
+
+.epg-mapping-option {
+  position: absolute;
+  right: 0;
+  left: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 3px;
+  height: 72px;
+  box-sizing: border-box;
+}
+
+.epg-mapping-option.active {
+  color: var(--accent);
+}
+
+.epg-mapping-option.pointer-hovered {
+  z-index: 10;
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 3px var(--focus-glow), 0 0 20px var(--focus-glow);
+}
+
+.epg-mapping-meta,
+.epg-mapping-empty {
+  color: var(--text-muted);
+  font-size: 20px;
+}
+
+/* Heads the similar names inside the list, in the room their first row leaves;
+   the suggestion review heads its sections the same way. */
+.epg-mapping-caption,
+.suggestion-review-caption {
+  position: absolute;
+  right: 0;
+  left: 0;
+  padding: 12px 16px 0;
+  color: var(--text-secondary);
+  font-size: 20px;
+}
+
+/* An AI pick still waits for the user, so it takes the accent, not a status color;
+   so does a likely AI suggestion in the suggestion review. */
+.epg-mapping-ai,
+.suggestion-review-tags em.is-accent {
+  display: inline-block;
+  margin-right: 10px;
+  padding: 2px 8px;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: calc(var(--radius) * 0.5);
+  font-size: 20px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.epg-mapping-empty {
+  position: absolute;
+  top: 78px;
+  right: 16px;
+  left: 16px;
+}
+
+.epg-offset-picker {
+  width: 620px;
+  max-width: 80vw;
+  overflow: hidden;
+  text-align: center;
+}
+
+.epg-offset-picker .group-picker-title {
+  overflow: hidden;
+  font-size: 26px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.epg-offset-current {
+  margin: 24px 0;
+  color: var(--accent);
+  font-size: 48px;
+  font-weight: 700;
+}
+
+.channel-epg-offset-controls {
+  display: grid;
+  grid-template-columns: 54px max-content 54px;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.channel-epg-offset-controls button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 54px;
+  box-sizing: border-box;
+  padding-top: 0;
+  padding-bottom: 0;
+  background: var(--bg-tertiary);
+}
+
+.channel-epg-offset-step {
+  font-size: 20px;
+  line-height: 1;
+}
+
+.channel-epg-offset-source {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.epg-offset-hint {
+  margin-top: 20px;
+  color: var(--text-muted);
+  font-size: 20px;
+}
+
+.channel-edit-overlay-back {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 18px;
+  color: var(--text-muted);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.epg-mapped-badge,
+.epg-offset-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  background: var(--bg-tertiary);
+  border-radius: calc(var(--radius) * 0.5);
+  font-size: 20px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.epg-mapped-badge {
+  color: #2ed573;
+  border: 1px solid #2ed573;
+}
+
+.epg-offset-badge {
+  gap: 5px;
+  color: #3498db;
+  border: 1px solid #3498db;
+}
+
+.epg-offset-badge-icon,
+.epg-offset-badge-icon svg {
+  width: 18px;
+  height: 18px;
+}
+
+.epg-offset-badge-icon {
+  display: inline-flex;
+}
+
+.epg-mapped-badge-value,
+.epg-offset-badge-value {
+  transform: translateY(1px);
+}
+
+.edit-action-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+}
+
+.edit-action-icon svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}

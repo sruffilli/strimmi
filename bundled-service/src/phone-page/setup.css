@@ -1,0 +1,481 @@
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+  background: linear-gradient(180deg, #f6f7fb 0%, #eef0f7 100%);
+  color: #1a2138;
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 32px 16px;
+}
+.language-picker {
+  position: fixed;
+  z-index: 10;
+  top: 16px;
+  right: 16px;
+}
+.language-trigger {
+  display: flex;
+  min-width: 58px;
+  height: 40px;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 11px;
+  color: #4c5875;
+  background: #ffffff;
+  border: 1px solid #dce2ed;
+  border-radius: 20px;
+  box-shadow: 0 4px 14px rgba(20, 28, 60, 0.08);
+  cursor: pointer;
+}
+.language-trigger:hover,
+.language-trigger:focus-visible {
+  color: #4c7eff;
+  border-color: #a9c0f5;
+  outline: none;
+}
+.language-trigger svg { width: 20px; height: 20px; }
+.language-current {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+.language-menu {
+  position: absolute;
+  top: 48px;
+  right: 0;
+  width: 190px;
+  overflow: hidden;
+  padding: 6px;
+  background: #ffffff;
+  border: 1px solid #dce2ed;
+  border-radius: 8px;
+  box-shadow: 0 12px 30px rgba(20, 28, 60, 0.14);
+}
+.language-option {
+  display: block;
+  width: 100%;
+  padding: 9px 11px;
+  color: #4c5875;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+}
+.language-option:hover,
+.language-option:focus-visible {
+  color: #1a2138;
+  background: #eef4ff;
+  outline: none;
+}
+.language-option.active {
+  color: #315fc9;
+  background: #eef4ff;
+  font-weight: 600;
+}
+.card {
+  background: #ffffff;
+  width: 100%;
+  max-width: 480px;
+  border-radius: 8px;
+  padding: 32px 28px;
+  box-shadow: 0 12px 36px rgba(20, 28, 60, 0.06);
+}
+.title { font-size: 22px; font-weight: 600; text-align: center; margin: 0 0 6px; color: #1a2138; }
+.subtitle { font-size: 13px; text-align: center; color: #8a93a8; margin: 0 0 24px; }
+[hidden] { display: none !important; }
+.pair-card { text-align: center; }
+.pair-title { font-size: 22px; font-weight: 600; margin: 0 0 8px; }
+.pair-instructions { color: #8a93a8; font-size: 14px; margin: 0 0 20px; }
+.pair-form { display: flex; flex-direction: column; align-items: center; }
+.pair-input {
+  position: relative;
+  display: flex;
+  height: 54px;
+  gap: 10px;
+}
+.pair-native-input {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  border: 0;
+  cursor: text;
+}
+.pair-slot {
+  display: flex;
+  width: 46px;
+  height: 54px;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid #dce2ed;
+  border-radius: 8px;
+  color: #1a2138;
+  font-size: 28px;
+  font-weight: 500;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.pair-slot.active {
+  border-color: #4c7eff;
+  box-shadow: 0 0 0 3px rgba(76, 126, 255, 0.12);
+}
+.pair-slot.filled { border-color: #a9c0f5; }
+.pair-native-input:disabled ~ .pair-slot { opacity: 0.65; }
+.pair-status { min-height: 18px; margin: 10px 0 0; color: #c43b4d; font-size: 13px; }
+
+/* [M6 declutter] M3U file upload dropzone styles removed (remote.css left dormant). */
+
+.config-section {
+  margin-top: 28px;
+  padding-top: 4px;
+  border-top: 1px solid #f0f2f7;
+}
+.configured-section {
+  margin-top: 24px;
+  padding-top: 4px;
+  border-top: 1px solid #f0f2f7;
+}
+.config-heading,
+.configured-heading {
+  margin: 20px 0 10px;
+  color: #1a2138;
+  font-size: 14px;
+  font-weight: 600;
+}
+.configured-empty {
+  padding: 14px;
+  color: #8a93a8;
+  background: #fafcff;
+  border: 1px solid #e4e9f2;
+  border-radius: 8px;
+  font-size: 13px;
+  text-align: center;
+}
+.configured-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+  padding: 11px 12px;
+  background: #fafcff;
+  border: 1px solid #e4e9f2;
+  border-radius: 8px;
+}
+.configured-content { flex: 1; min-width: 0; }
+.configured-name {
+  overflow: hidden;
+  color: #1a2138;
+  font-size: 14px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.configured-detail {
+  overflow: hidden;
+  margin-top: 3px;
+  color: #8a93a8;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.configured-remove {
+  flex: 0 0 auto;
+  padding: 7px 10px;
+  color: #c43b4d;
+  background: #ffffff;
+  border: 1px solid #efccd2;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 12px;
+}
+.configured-remove:disabled { cursor: default; opacity: 0.6; }
+.source-switch {
+  position: relative;
+  flex: 0 0 42px;
+  width: 42px;
+  height: 24px;
+  padding: 0;
+  background: #d9deea;
+  border: 0;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.source-switch::after {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 18px;
+  height: 18px;
+  background: #ffffff;
+  border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(20, 28, 48, 0.24);
+  content: "";
+  transition: left 0.16s ease;
+}
+.source-switch.on { background: #4c7eff; }
+.source-switch.on::after { left: 21px; }
+.source-switch:disabled { cursor: default; opacity: 0.6; }
+.configured-item.source-off { opacity: 0.62; }
+.configured-item.source-off .source-switch { opacity: 1; }
+.config-group {
+  margin-top: 8px;
+  overflow: hidden;
+  background: #fafcff;
+  border: 1px solid #e4e9f2;
+  border-radius: 8px;
+}
+.config-group summary {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 14px;
+  color: #1a2138;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  list-style: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.config-group summary::-webkit-details-marker { display: none; }
+.config-group summary::after {
+  margin-left: auto;
+  color: #8a93a8;
+  content: "+";
+  font-size: 19px;
+  font-weight: 400;
+}
+.config-group[open] summary::after { content: "−"; }
+.config-type {
+  display: inline-flex;
+  width: 34px;
+  height: 26px;
+  align-items: center;
+  justify-content: center;
+  color: #4c7eff;
+  background: #e8efff;
+  border-radius: 6px;
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+.config-fields {
+  padding: 0 14px 14px;
+  border-top: 1px solid #edf0f6;
+}
+.config-field {
+  display: block;
+  margin-top: 12px;
+}
+.config-field span {
+  display: block;
+  margin-bottom: 6px;
+  color: #6c7488;
+  font-size: 12px;
+}
+.config-field span span { display: inline; margin: 0; }
+/* [M6 declutter] Subtitle language picker styles removed. */
+.config-input {
+  width: 100%;
+  height: 40px;
+  padding: 0 11px;
+  color: #1a2138;
+  background: #ffffff;
+  border: 1px solid #dce2ed;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 14px;
+  outline: none;
+}
+.config-input:focus {
+  border-color: #4c7eff;
+  box-shadow: 0 0 0 3px rgba(76, 126, 255, 0.12);
+}
+/* [M6 declutter] Xtream/Subtitles/AI multi-column and provider-status styles removed. */
+.config-save {
+  width: 100%;
+  margin-top: 14px;
+  padding: 10px 16px;
+  color: #ffffff;
+  background: #4c7eff;
+  border: 0;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+}
+.config-save:hover { background: #3d6fe8; }
+.config-save:disabled { cursor: default; opacity: 0.65; }
+.config-status {
+  min-height: 16px;
+  margin: 8px 0 0;
+  color: #6c7488;
+  font-size: 12px;
+}
+.config-status.ok { color: #23845a; }
+.config-status.err { color: #c43b4d; }
+.epg-editor { padding-top: 12px; }
+.epg-source-empty {
+  padding: 14px;
+  color: #8a93a8;
+  background: #ffffff;
+  border: 1px dashed #dce2ed;
+  border-radius: 8px;
+  font-size: 13px;
+  text-align: center;
+}
+.epg-source-row {
+  margin-top: 10px;
+  padding: 12px;
+  background: #ffffff;
+  border: 1px solid #dce2ed;
+  border-radius: 8px;
+}
+.epg-source-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.epg-priority {
+  display: inline-flex;
+  width: 28px;
+  height: 28px;
+  align-items: center;
+  justify-content: center;
+  color: #315fc9;
+  background: #e8efff;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 700;
+}
+.epg-source-title {
+  flex: 1;
+  color: #4c5875;
+  font-size: 12px;
+  font-weight: 600;
+}
+.epg-source-control {
+  position: relative;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  color: #6c7488;
+  background: #f7f9fd;
+  border: 1px solid #dce2ed;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.epg-source-control::before {
+  position: absolute;
+  top: 12px;
+  left: 10px;
+  width: 7px;
+  height: 7px;
+  border-top: 2px solid currentColor;
+  border-left: 2px solid currentColor;
+  content: "";
+  transform: rotate(45deg);
+}
+.epg-source-control.down::before {
+  top: 10px;
+  transform: rotate(225deg);
+}
+.epg-source-control.remove {
+  color: #c43b4d;
+  border-color: #efccd2;
+}
+.epg-source-control.remove::before,
+.epg-source-control.remove::after {
+  top: 13px;
+  left: 8px;
+  width: 12px;
+  height: 2px;
+  border: 0;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+.epg-source-control.remove::after {
+  position: absolute;
+  content: "";
+  transform: rotate(-45deg);
+}
+.epg-source-control:disabled { cursor: default; opacity: 0.38; }
+.epg-source-row .config-field { margin-top: 10px; }
+.epg-scope-label {
+  flex: 0 0 auto;
+  margin-right: 2px;
+  color: #6c7488;
+  font-size: 12px;
+}
+.epg-scope-options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 10px;
+}
+.epg-scope-option {
+  min-width: 60px;
+  padding: 7px 12px;
+  overflow: hidden;
+  color: #5d6880;
+  background: #f7f9fd;
+  border: 1px solid #dce2ed;
+  border-radius: 999px;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.epg-scope-option.selected {
+  color: #ffffff;
+  background: #4c7eff;
+  border-color: #4c7eff;
+}
+.epg-add {
+  margin-top: 11px;
+  padding: 8px 2px;
+  color: #315fc9;
+  background: transparent;
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+}
+.epg-add::before {
+  margin-right: 7px;
+  content: "+";
+  font-size: 18px;
+  font-weight: 400;
+  vertical-align: -1px;
+}
+
+/* [M6 declutter] Uploaded playlist list styles removed; toast moved from remote.css. */
+.phone-toast {
+  position: fixed;
+  z-index: 20;
+  left: 50%;
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  max-width: calc(100% - 32px);
+  padding: 10px 16px;
+  color: #ffffff;
+  background: rgba(26, 33, 56, 0.92);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(20, 28, 60, 0.2);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+  transform: translateX(-50%);
+}
+

@@ -1,0 +1,9 @@
+{
+  "id": "com.1010010.iptv.service",
+  "description": "Bundled webOS JS service for the IPTV player",
+  "services": [
+    {
+      "name": "com.1010010.iptv.service"
+    }
+  ]
+}

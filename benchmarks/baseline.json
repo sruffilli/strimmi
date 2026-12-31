@@ -1,0 +1,2725 @@
+{
+  "version": 2,
+  "target": "desktop-chromium",
+  "generatedAt": "2026-12-22T01:34:54.838Z",
+  "scale": 50000,
+  "keySamples": 30,
+  "querySamples": 5,
+  "cpuRate": 4,
+  "browser": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.8154.6 Safari/537.36",
+  "suites": {
+    "unsupported": [
+      "memory.highWaterMiB"
+    ],
+    "logos": {
+      "live": {
+        "none": {
+          "frameP95": 18,
+          "handlerP95": 1,
+          "slowFrames": 0,
+          "requests": 0,
+          "fillMs": 29
+        },
+        "png": {
+          "frameP95": 17,
+          "handlerP95": 1,
+          "slowFrames": 0,
+          "requests": 12,
+          "fillMs": 271
+        },
+        "broken": {
+          "frameP95": 17,
+          "handlerP95": 1,
+          "slowFrames": 0,
+          "requests": 12,
+          "fillMs": 29
+        }
+      },
+      "sidebar": {
+        "none": {
+          "frameP95": 18,
+          "handlerP95": 1,
+          "slowFrames": 0,
+          "requests": 0,
+          "fillMs": 32
+        },
+        "png": {
+          "frameP95": 17,
+          "handlerP95": 1,
+          "slowFrames": 0,
+          "requests": 11,
+          "fillMs": 335
+        },
+        "broken": {
+          "frameP95": 18,
+          "handlerP95": 1,
+          "slowFrames": 0,
+          "requests": 11,
+          "fillMs": 30
+        }
+      },
+      "schedule": {
+        "none": {
+          "frameP95": 17,
+          "handlerP95": 2,
+          "slowFrames": 0,
+          "requests": 0,
+          "fillMs": 32
+        },
+        "png": {
+          "frameP95": 17,
+          "handlerP95": 2,
+          "slowFrames": 0,
+          "requests": 13,
+          "fillMs": 369
+        },
+        "broken": {
+          "frameP95": 17,
+          "handlerP95": 2,
+          "slowFrames": 0,
+          "requests": 13,
+          "fillMs": 31
+        }
+      },
+      "timeline": {
+        "none": {
+          "frameP95": 17,
+          "handlerP95": 2,
+          "slowFrames": 0,
+          "requests": 0,
+          "fillMs": 31
+        },
+        "png": {
+          "frameP95": 17,
+          "handlerP95": 1,
+          "slowFrames": 0,
+          "requests": 10,
+          "fillMs": 320
+        },
+        "broken": {
+          "frameP95": 17,
+          "handlerP95": 1,
+          "slowFrames": 0,
+          "requests": 10,
+          "fillMs": 32
+        }
+      }
+    },
+    "startup": {
+      "readyMs": 741,
+      "hoverFrameMs": 2,
+      "settle": {
+        "maxLongTaskMs": 126,
+        "settledMs": 517.4,
+        "longTaskTotalMs": 278
+      },
+      "rendered": 36
+    },
+    "coldLoad": {
+      "readyMs": 610,
+      "rendered": 36
+    },
+    "groups": {
+      "startupMs": 538,
+      "customOrderColdMs": 1.9,
+      "customOrderWarmMs": 1,
+      "customOrderChangedMs": 1.7,
+      "channelList": {
+        "navigation": {
+          "p95": 1.8,
+          "frame": {
+            "p95": 15.8
+          },
+          "framesOver50Ms": 0
+        },
+        "rendered": 38
+      },
+      "sidebar": {
+        "navigation": {
+          "p95": 10.5,
+          "frame": {
+            "p95": 17.5
+          },
+          "framesOver50Ms": 0
+        },
+        "rendered": 40
+      },
+      "epg": {
+        "navigation": {
+          "p95": 10.3,
+          "frame": {
+            "p95": 15.7
+          },
+          "framesOver50Ms": 0
+        },
+        "rendered": 26
+      },
+      "totalMs": 2488
+    },
+    "parsers": {
+      "m3u": {
+        "durationMs": 218.4
+      },
+      "xmltv": {
+        "durationMs": 265.7
+      },
+      "derivedIndexes": {
+        "durationMs": 16.6
+      },
+      "xmltvCatalog": {
+        "filtered": {
+          "durationMs": 205.1,
+          "retainedBytes": 3547660
+        },
+        "unfiltered": {
+          "durationMs": 378.1,
+          "retainedBytes": 22511056
+        }
+      },
+      "xmltvPipeline": {
+        "durationMs": 207.9,
+        "maxFrameGapMs": 16.7,
+        "peakMemoryMiB": 49.42,
+        "peakRssMiB": 410.58,
+        "peakV8HeapMiB": 41.23
+      }
+    },
+    "memory": {
+      "usedHeapMiB": 46.1,
+      "largePlaylist": {
+        "peakHeapMiB": 52.46,
+        "retainedHeapMiB": 29.71,
+        "readyMs": 1272.34,
+        "playlistDurationMs": 957.04,
+        "peakRssMiB": 1138.91,
+        "retainedRssMiB": 1078.72,
+        "peakRendererProcesses": 2
+      },
+      "largePlaylistFiltered": {
+        "peakHeapMiB": 18.04,
+        "retainedHeapMiB": 6,
+        "readyMs": 1055.01,
+        "playlistDurationMs": 778.1,
+        "peakRssMiB": 903.3,
+        "retainedRssMiB": 874.92,
+        "peakRendererProcesses": 2
+      },
+      "largePlaylistRefresh": {
+        "loadedHeapMiB": 29.91,
+        "peakHeapMiB": 96.43,
+        "firstRefreshHeapDeltaMiB": 1.04,
+        "heapGrowthMiB": 0.43,
+        "peakRssMiB": 1202.08,
+        "rssGrowthMiB": -1.28,
+        "rounds": 4,
+        "liveEntries": 50000,
+        "totalEntries": 400000,
+        "playlistBytes": 134217728
+      },
+      "afterLeave": {
+        "phone": {
+          "pageRetainedMiB": 0.3,
+          "workerRetainedMiB": 0,
+          "workersAfter": 0,
+          "pageHeldMiB": 37.1,
+          "workerHeldMiB": 32.8,
+          "workersHeld": 1
+        },
+        "catalogs": {
+          "pageRetainedMiB": 0.7,
+          "workerRetainedMiB": 0,
+          "workersAfter": 0,
+          "pageHeldMiB": 49.8,
+          "workerHeldMiB": 0,
+          "workersHeld": 0
+        },
+        "search": {
+          "pageRetainedMiB": 1.8,
+          "workerRetainedMiB": 0,
+          "workersAfter": 0,
+          "pageHeldMiB": 47.1,
+          "workerHeldMiB": 25.6,
+          "workersHeld": 1
+        },
+        "guide": {
+          "pageRetainedMiB": 4.9,
+          "workerRetainedMiB": 0,
+          "workersAfter": 0,
+          "pageHeldMiB": 29.2,
+          "workerHeldMiB": 0,
+          "workersHeld": 0,
+          "channels": 2000,
+          "programmes": 72,
+          "offsetMinutes": 60
+        }
+      },
+      "retained": {
+        "growthMiB": 0.2
+      },
+      "rssMiB": 380.88,
+      "highWaterMiB": null,
+      "footprint": {
+        "profile": {
+          "label": "live-xxl",
+          "liveEntries": 200000,
+          "movies": 5000,
+          "series": 5000,
+          "programmeTotal": 10000,
+          "compactLive": true,
+          "exportMovies": 5000,
+          "exportSeries": 5000,
+          "epgProgrammes": 1,
+          "runs": 3,
+          "heap": "js-and-optional-backing",
+          "cpuRate": 1,
+          "idbReadMs": 1.5,
+          "idbCommitMs": 6,
+          "fsyncMs": 5,
+          "categories": 5000
+        },
+        "indexedProgrammes": 10000,
+        "pageHeapMiB": 98.22,
+        "workerHeapMiB": 66.19,
+        "pageMiB": 102.75,
+        "workerMiB": 72.42,
+        "retainedRssMiB": 525.17,
+        "unsupported": [],
+        "m3uAllocatedMiB": 351.87,
+        "xmltvAllocatedMiB": 167.31,
+        "posterWidthPx": 342
+      }
+    },
+    "channelList": {
+      "navigation": {
+        "p95": 1.6,
+        "frame": {
+          "p95": 18.6
+        },
+        "framesOver50Ms": 0
+      },
+      "rendered": 36
+    },
+    "recentlyWatched": {
+      "navigation": {
+        "p95": 1.7,
+        "frame": {
+          "p95": 15.3
+        },
+        "framesOver50Ms": 0
+      },
+      "rendered": 50
+    },
+    "sidebar": {
+      "navigation": {
+        "p95": 2.5,
+        "frame": {
+          "p95": 16.3
+        },
+        "framesOver50Ms": 0
+      },
+      "logoReveal": {
+        "frame": {
+          "p50": 16.9
+        }
+      },
+      "openMs": 35.2,
+      "rendered": 34
+    },
+    "epg": {
+      "firstFrameMs": 51.7,
+      "maxLongTaskMs": 86,
+      "channelList": {
+        "p95": 3.5,
+        "frame": {
+          "p95": 16.6
+        },
+        "framesOver50Ms": 0
+      },
+      "programList": {
+        "p95": 6.8,
+        "frame": {
+          "p95": 17.2
+        },
+        "framesOver50Ms": 0
+      },
+      "timeline": {
+        "firstFrameMs": 84.9,
+        "maxLongTaskMs": 85,
+        "rows": {
+          "inPage": {
+            "p95": 4.4,
+            "frame": {
+              "p95": 16
+            },
+            "framesOver50Ms": 0
+          },
+          "scrollDown": {
+            "p95": 5.9,
+            "frame": {
+              "p95": 15.4
+            },
+            "framesOver50Ms": 0
+          },
+          "scrollUp": {
+            "p95": 4.6,
+            "frame": {
+              "p95": 19.7
+            },
+            "framesOver50Ms": 1
+          }
+        },
+        "programmes": {
+          "inPage": {
+            "p95": 4.5,
+            "frame": {
+              "p95": 15.5
+            },
+            "framesOver50Ms": 0
+          },
+          "pageRight": {
+            "p95": 6.7,
+            "frame": {
+              "p95": 14.7
+            },
+            "framesOver50Ms": 0
+          },
+          "pageLeft": {
+            "p95": 7.7,
+            "frame": {
+              "p95": 14.1
+            },
+            "framesOver50Ms": 0
+          }
+        },
+        "channelDown": {
+          "p95": 8.9,
+          "frame": {
+            "p95": 14.1
+          },
+          "framesOver50Ms": 0
+        },
+        "channelUp": {
+          "p95": 6.1,
+          "frame": {
+            "p95": 14.9
+          },
+          "framesOver50Ms": 0
+        },
+        "now": {
+          "p95": 7.1,
+          "frame": {
+            "p95": 17.2
+          },
+          "framesOver50Ms": 0
+        },
+        "nodes": 395,
+        "openMs": 84
+      },
+      "openMs": 33.9
+    },
+    "movies": {
+      "navigation": {
+        "p95": 4.8,
+        "frame": {
+          "p95": 16.7
+        },
+        "framesOver50Ms": 0
+      },
+      "openMs": 147.9,
+      "gridLoadMs": 46.3,
+      "rendered": 42
+    },
+    "series": {
+      "navigation": {
+        "p95": 9.6,
+        "frame": {
+          "p95": 16
+        },
+        "framesOver50Ms": 0
+      },
+      "episodes": {
+        "navigation": {
+          "p95": 10.4,
+          "frame": {
+            "p95": 15.9
+          },
+          "framesOver50Ms": 0
+        },
+        "rendered": 8
+      },
+      "openMs": 112.9,
+      "gridLoadMs": 36.2,
+      "detailLoadMs": 149.4,
+      "rendered": 42
+    },
+    "search": {
+      "xtream": {
+        "open": {
+          "p50": 5.5
+        },
+        "indexBuild": {
+          "maxFrameGapMs": 16.8,
+          "longTaskTotalMs": 0,
+          "postMs": 0,
+          "readyMs": 276.7,
+          "longTaskCount": 0,
+          "longTaskMaxMs": 0
+        },
+        "indexBuildWarm": {
+          "maxFrameGapMs": 33.2,
+          "longTaskTotalMs": 0,
+          "readyMs": 170.9,
+          "longTaskCount": 0,
+          "longTaskMaxMs": 0
+        },
+        "queries": {
+          "channelsBroad": {
+            "p50": 27.4
+          },
+          "channelsSparse": {
+            "p50": 24.9
+          },
+          "moviesBroad": {
+            "p50": 42.1
+          },
+          "moviesSparse": {
+            "p50": 26.4
+          },
+          "programsBroad": {
+            "p50": 26.6
+          },
+          "programsSparse": {
+            "p50": 26.2
+          },
+          "noMatch": {
+            "p50": 24.7
+          }
+        },
+        "settled": {
+          "shorka": {
+            "p50": 18.4
+          },
+          "football": {
+            "p50": 16.2
+          }
+        },
+        "initialOpenMs": 10.7
+      },
+      "m3u": {
+        "open": {
+          "p50": 5.5
+        },
+        "indexBuild": {
+          "maxFrameGapMs": 16.7,
+          "longTaskTotalMs": 0,
+          "postMs": 0,
+          "readyMs": 213.1,
+          "longTaskCount": 0,
+          "longTaskMaxMs": 0
+        },
+        "indexBuildWarm": {
+          "maxFrameGapMs": 16.8,
+          "longTaskTotalMs": 0,
+          "readyMs": 129.1,
+          "longTaskCount": 0,
+          "longTaskMaxMs": 0
+        },
+        "queries": {
+          "channelsBroad": {
+            "p50": 25.2
+          },
+          "channelsSparse": {
+            "p50": 27.1
+          },
+          "programsBroad": {
+            "p50": 23.9
+          },
+          "programsSparse": {
+            "p50": 25.4
+          },
+          "noMatch": {
+            "p50": 25.9
+          }
+        },
+        "settled": {
+          "shorka": {
+            "p50": 18.4
+          },
+          "football": {
+            "p50": 15.6
+          }
+        },
+        "initialOpenMs": 11.3
+      }
+    },
+    "interactions": {
+      "groupSwitching": {
+        "p95": 35.7
+      }
+    },
+    "parental": {
+      "live": {
+        "navigation": {
+          "p95": 11.3,
+          "frame": {
+            "p95": 20.3
+          },
+          "framesOver50Ms": 0
+        },
+        "groupNavigation": {
+          "p95": 9.7,
+          "frame": {
+            "p95": 16.2
+          },
+          "framesOver50Ms": 0
+        },
+        "toggle": {
+          "handlerMs": 15.5
+        }
+      },
+      "vod": {
+        "open": {
+          "readyMs": 326.5
+        },
+        "itemsSelect": {
+          "readyMs": 83.8
+        },
+        "navigation": {
+          "p95": 9.8,
+          "frame": {
+            "p95": 15.8
+          },
+          "framesOver50Ms": 0
+        },
+        "groupNavigation": {
+          "p95": 9.2,
+          "frame": {
+            "p95": 16
+          },
+          "framesOver50Ms": 0
+        },
+        "toggle": {
+          "handlerMs": 74
+        }
+      }
+    },
+    "nodes": 1332,
+    "longTasks": {
+      "count": 5,
+      "totalMs": 764,
+      "maxMs": 345
+    },
+    "stress": {
+      "maxEventLoopGapMs": 385.4
+    },
+    "interactive": {
+      "unthrottled": {
+        "m3u": {
+          "live": {
+            "appInteractiveMs": {
+              "p50": 2372.4
+            },
+            "interactiveMs": {
+              "p50": 3051.2
+            },
+            "afterReady": {
+              "keyLatencyP95Ms": {
+                "p50": 151.1
+              },
+              "maxLongTaskMs": {
+                "p50": 303
+              }
+            },
+            "appVisibleMs": {
+              "p50": 2289.4
+            },
+            "visibleMs": {
+              "p50": 2862.1
+            },
+            "loadedMs": {
+              "p50": 8212
+            },
+            "loading": {
+              "longTaskTotalMs": {
+                "p50": 2213
+              }
+            }
+          },
+          "heap": {
+            "totalPeakMiB": {
+              "p50": 203.3
+            },
+            "totalRetainedMiB": {
+              "p50": 79
+            },
+            "retainedMiB": {
+              "p50": 79
+            },
+            "peakMiB": {
+              "p50": 120
+            },
+            "workerPeakMiB": {
+              "p50": 82.9
+            },
+            "workerRetainedMiB": {
+              "p50": 0
+            }
+          },
+          "work": {
+            "projectedReadyMs": {
+              "p50": 4402
+            },
+            "main": {
+              "beforeReadyMs": {
+                "p50": 2213
+              }
+            },
+            "worker": {
+              "beforeReadyMs": {
+                "p50": 369.4
+              },
+              "criticalMs": {
+                "p50": 71.1
+              }
+            }
+          },
+          "idb": {
+            "reads": {
+              "p50": 32
+            },
+            "commits": {
+              "p50": 0
+            }
+          }
+        },
+        "m3uWarm": {
+          "live": {
+            "appInteractiveMs": {
+              "p50": 534.7
+            },
+            "interactiveMs": {
+              "p50": 1043.3
+            },
+            "afterReady": {
+              "keyLatencyP95Ms": {
+                "p50": 188.8
+              },
+              "maxLongTaskMs": {
+                "p50": 165
+              }
+            },
+            "appVisibleMs": {
+              "p50": 465.9
+            },
+            "visibleMs": {
+              "p50": 816.3
+            },
+            "loadedMs": {
+              "p50": 2990
+            },
+            "loading": {
+              "longTaskTotalMs": {
+                "p50": 299
+              }
+            }
+          },
+          "heap": {
+            "totalPeakMiB": {
+              "p50": 158.7
+            },
+            "totalRetainedMiB": {
+              "p50": 70.1
+            },
+            "retainedMiB": {
+              "p50": 70.1
+            },
+            "peakMiB": {
+              "p50": 158.7
+            },
+            "workerPeakMiB": {
+              "p50": 1.6
+            },
+            "workerRetainedMiB": {
+              "p50": 0
+            }
+          },
+          "work": {
+            "main": {
+              "beforeReadyMs": {
+                "p50": 393
+              }
+            },
+            "worker": {
+              "beforeReadyMs": {
+                "p50": 0
+              },
+              "criticalMs": {
+                "p50": 0
+              }
+            }
+          }
+        },
+        "xtreamMovies": {
+          "live": {
+            "appInteractiveMs": {
+              "p50": 2371.6
+            },
+            "interactiveMs": {
+              "p50": 4021.6
+            },
+            "appVisibleMs": {
+              "p50": 2292.2
+            },
+            "visibleMs": {
+              "p50": 3803.9
+            },
+            "loadedMs": {
+              "p50": 6033
+            },
+            "loading": {
+              "longTaskTotalMs": {
+                "p50": 3031
+              }
+            }
+          },
+          "heap": {
+            "totalPeakMiB": {
+              "p50": 161.3
+            },
+            "totalRetainedMiB": {
+              "p50": 39.4
+            },
+            "retainedMiB": {
+              "p50": 39.4
+            },
+            "peakMiB": {
+              "p50": 89.3
+            },
+            "workerPeakMiB": {
+              "p50": 80.4
+            },
+            "workerRetainedMiB": {
+              "p50": 0
+            }
+          },
+          "movies": {
+            "interactiveMs": {
+              "p50": 1704.6
+            },
+            "afterReady": {
+              "keyLatencyP95Ms": {
+                "p50": 175.1
+              },
+              "maxLongTaskMs": {
+                "p50": 213
+              }
+            }
+          },
+          "work": {
+            "projectedReadyMs": {
+              "p50": 10468
+            },
+            "main": {
+              "beforeReadyMs": {
+                "p50": 3412
+              }
+            },
+            "worker": {
+              "beforeReadyMs": {
+                "p50": 533.7
+              },
+              "criticalMs": {
+                "p50": 246
+              }
+            }
+          },
+          "idb": {
+            "reads": {
+              "p50": 49
+            },
+            "commits": {
+              "p50": 4
+            }
+          }
+        },
+        "xtreamMoviesWarm": {
+          "live": {
+            "appInteractiveMs": {
+              "p50": 541.2
+            },
+            "interactiveMs": {
+              "p50": 1158.1
+            },
+            "appVisibleMs": {
+              "p50": 476.3
+            },
+            "visibleMs": {
+              "p50": 955.6
+            },
+            "loadedMs": {
+              "p50": 1760.4
+            },
+            "loading": {
+              "longTaskTotalMs": {
+                "p50": 312
+              }
+            }
+          },
+          "heap": {
+            "totalPeakMiB": {
+              "p50": 83.6
+            },
+            "totalRetainedMiB": {
+              "p50": 39.2
+            },
+            "retainedMiB": {
+              "p50": 39.2
+            },
+            "peakMiB": {
+              "p50": 83.6
+            },
+            "workerPeakMiB": {
+              "p50": 1.6
+            },
+            "workerRetainedMiB": {
+              "p50": 0
+            }
+          },
+          "movies": {
+            "interactiveMs": {
+              "p50": 850.4
+            },
+            "afterReady": {
+              "keyLatencyP95Ms": {
+                "p50": 170.1
+              },
+              "maxLongTaskMs": {
+                "p50": 204
+              }
+            }
+          },
+          "work": {
+            "main": {
+              "beforeReadyMs": {
+                "p50": 595
+              }
+            },
+            "worker": {
+              "beforeReadyMs": {
+                "p50": 0
+              },
+              "criticalMs": {
+                "p50": 0
+              }
+            }
+          }
+        },
+        "searchCold": {
+          "live": {
+            "appInteractiveMs": {
+              "p50": 2371.6
+            },
+            "appVisibleMs": {
+              "p50": 2292.2
+            },
+            "visibleMs": {
+              "p50": 3856.6
+            },
+            "loadedMs": {
+              "p50": 8372
+            },
+            "loading": {
+              "longTaskTotalMs": {
+                "p50": 3056
+              }
+            }
+          },
+          "heap": {
+            "totalPeakMiB": {
+              "p50": 253.4
+            },
+            "totalRetainedMiB": {
+              "p50": 146.5
+            },
+            "peakMiB": {
+              "p50": 91.9
+            },
+            "workerPeakMiB": {
+              "p50": 186.9
+            },
+            "workerRetainedMiB": {
+              "p50": 98.5
+            }
+          },
+          "search": {
+            "inputReadyMs": {
+              "p50": 180.5
+            },
+            "firstCandidateMs": {
+              "p50": 4078.7
+            },
+            "allResultsMs": {
+              "p50": 9637.4
+            },
+            "indexReadyFromOpenMs": {
+              "p50": 4202.5
+            },
+            "broadQueryMs": {
+              "p50": 158.7
+            },
+            "noMatchQueryMs": {
+              "p50": 82.3
+            }
+          },
+          "idb": {
+            "readsPerCatalogRequest": {
+              "p50": null
+            },
+            "commitsPerCatalogRequest": {
+              "p50": null
+            }
+          },
+          "work": {
+            "main": {
+              "beforeReadyMs": {
+                "p50": 3146
+              }
+            },
+            "worker": {
+              "beforeReadyMs": {
+                "p50": 3283.3
+              },
+              "criticalMs": {
+                "p50": 3024.9
+              }
+            }
+          }
+        },
+        "searchSteady": {
+          "live": {
+            "appInteractiveMs": {
+              "p50": 2371.6
+            },
+            "appVisibleMs": {
+              "p50": 2292.2
+            },
+            "visibleMs": {
+              "p50": 3818.2
+            },
+            "loadedMs": {
+              "p50": 5428.4
+            },
+            "loading": {
+              "longTaskTotalMs": {
+                "p50": 3022
+              }
+            }
+          },
+          "heap": {
+            "totalPeakMiB": {
+              "p50": 227
+            },
+            "totalRetainedMiB": {
+              "p50": 156.3
+            },
+            "peakMiB": {
+              "p50": 89.9
+            },
+            "workerPeakMiB": {
+              "p50": 150.9
+            },
+            "workerRetainedMiB": {
+              "p50": 117.1
+            }
+          },
+          "search": {
+            "inputReadyMs": {
+              "p50": 97.7
+            },
+            "firstCandidateMs": {
+              "p50": 261.2
+            },
+            "allResultsMs": {
+              "p50": 2828.2
+            },
+            "indexReadyFromOpenMs": {
+              "p50": 2865.3
+            },
+            "broadQueryMs": {
+              "p50": 98.3
+            },
+            "noMatchQueryMs": {
+              "p50": 68.6
+            }
+          },
+          "work": {
+            "main": {
+              "beforeReadyMs": {
+                "p50": 4098
+              }
+            },
+            "worker": {
+              "beforeReadyMs": {
+                "p50": 1255.1
+              },
+              "criticalMs": {
+                "p50": 982
+              }
+            }
+          }
+        },
+        "searchSteadyWarm": {
+          "live": {
+            "appInteractiveMs": {
+              "p50": 593.5
+            },
+            "appVisibleMs": {
+              "p50": 526.5
+            },
+            "visibleMs": {
+              "p50": 812.3
+            },
+            "loadedMs": {
+              "p50": 1505.5
+            },
+            "loading": {
+              "longTaskTotalMs": {
+                "p50": 306
+              }
+            }
+          },
+          "heap": {
+            "totalPeakMiB": {
+              "p50": 188.2
+            },
+            "totalRetainedMiB": {
+              "p50": 154.1
+            },
+            "peakMiB": {
+              "p50": 121.1
+            },
+            "workerPeakMiB": {
+              "p50": 139.9
+            },
+            "workerRetainedMiB": {
+              "p50": 115.1
+            }
+          },
+          "search": {
+            "inputReadyMs": {
+              "p50": 56
+            },
+            "firstCandidateMs": {
+              "p50": 185
+            },
+            "allResultsMs": {
+              "p50": 708.2
+            },
+            "indexReadyFromOpenMs": {
+              "p50": 713.9
+            },
+            "broadQueryMs": {
+              "p50": 96.9
+            },
+            "noMatchQueryMs": {
+              "p50": 61.8
+            }
+          },
+          "work": {
+            "main": {
+              "beforeReadyMs": {
+                "p50": 1203
+              }
+            },
+            "worker": {
+              "beforeReadyMs": {
+                "p50": 118.6
+              },
+              "criticalMs": {
+                "p50": 118.6
+              }
+            }
+          }
+        }
+      },
+      "50mbps": {
+        "m3u": {
+          "live": {
+            "appInteractiveMs": {
+              "p50": 2359.6
+            },
+            "interactiveMs": {
+              "p50": 2947
+            },
+            "afterReady": {
+              "keyLatencyP95Ms": {
+                "p50": 162.4
+              },
+              "maxLongTaskMs": {
+                "p50": 329
+              }
+            },
+            "appVisibleMs": {
+              "p50": 2278.9
+            },
+            "visibleMs": {
+              "p50": 2779.8
+            },
+            "loadedMs": {
+              "p50": 8266.4
+            },
+            "loading": {
+              "longTaskTotalMs": {
+                "p50": 2131
+              }
+            }
+          },
+          "heap": {
+            "totalPeakMiB": {
+              "p50": 174.4
+            },
+            "totalRetainedMiB": {
+              "p50": 78.8
+            },
+            "retainedMiB": {
+              "p50": 78.8
+            },
+            "peakMiB": {
+              "p50": 128.4
+            },
+            "workerPeakMiB": {
+              "p50": 98.4
+            },
+            "workerRetainedMiB": {
+              "p50": 0
+            }
+          },
+          "work": {
+            "projectedReadyMs": {
+              "p50": 3639
+            },
+            "main": {
+              "beforeReadyMs": {
+                "p50": 2131
+              }
+            },
+            "worker": {
+              "beforeReadyMs": {
+                "p50": 59.6
+              },
+              "criticalMs": {
+                "p50": 36.4
+              }
+            }
+          },
+          "idb": {
+            "reads": {
+              "p50": 32
+            },
+            "commits": {
+              "p50": 0
+            }
+          }
+        },
+        "xtreamMovies": {
+          "live": {
+            "appInteractiveMs": {
+              "p50": 2423.7
+            },
+            "interactiveMs": {
+              "p50": 5821.7
+            },
+            "appVisibleMs": {
+              "p50": 2340.2
+            },
+            "visibleMs": {
+              "p50": 5635.1
+            },
+            "loadedMs": {
+              "p50": 19162.9
+            },
+            "loading": {
+              "longTaskTotalMs": {
+                "p50": 3006
+              }
+            }
+          },
+          "heap": {
+            "totalPeakMiB": {
+              "p50": 153.3
+            },
+            "totalRetainedMiB": {
+              "p50": 39.4
+            },
+            "retainedMiB": {
+              "p50": 39.4
+            },
+            "peakMiB": {
+              "p50": 89.1
+            },
+            "workerPeakMiB": {
+              "p50": 79.4
+            },
+            "workerRetainedMiB": {
+              "p50": 0
+            }
+          },
+          "movies": {
+            "interactiveMs": {
+              "p50": 1912.4
+            },
+            "afterReady": {
+              "keyLatencyP95Ms": {
+                "p50": 112.9
+              },
+              "maxLongTaskMs": {
+                "p50": 213
+              }
+            }
+          },
+          "work": {
+            "projectedReadyMs": {
+              "p50": 12840
+            },
+            "main": {
+              "beforeReadyMs": {
+                "p50": 3368
+              }
+            },
+            "worker": {
+              "beforeReadyMs": {
+                "p50": 353.3
+              },
+              "criticalMs": {
+                "p50": 257.7
+              }
+            }
+          },
+          "idb": {
+            "reads": {
+              "p50": 49
+            },
+            "commits": {
+              "p50": 4
+            }
+          }
+        },
+        "searchCold": {
+          "live": {
+            "appInteractiveMs": {
+              "p50": 2423.7
+            },
+            "appVisibleMs": {
+              "p50": 2340.2
+            },
+            "visibleMs": {
+              "p50": 5633.5
+            },
+            "loadedMs": {
+              "p50": 31223.4
+            },
+            "loading": {
+              "longTaskTotalMs": {
+                "p50": 3002
+              }
+            }
+          },
+          "heap": {
+            "totalPeakMiB": {
+              "p50": 205.3
+            },
+            "totalRetainedMiB": {
+              "p50": 158
+            },
+            "peakMiB": {
+              "p50": 43.3
+            },
+            "workerPeakMiB": {
+              "p50": 162.4
+            },
+            "workerRetainedMiB": {
+              "p50": 129.2
+            }
+          },
+          "search": {
+            "inputReadyMs": {
+              "p50": 196.5
+            },
+            "firstCandidateMs": {
+              "p50": 20734
+            },
+            "allResultsMs": {
+              "p50": 29807.2
+            },
+            "indexReadyFromOpenMs": {
+              "p50": 20923.1
+            },
+            "broadQueryMs": {
+              "p50": 87.3
+            },
+            "noMatchQueryMs": {
+              "p50": 62.3
+            }
+          },
+          "idb": {
+            "readsPerCatalogRequest": {
+              "p50": null
+            },
+            "commitsPerCatalogRequest": {
+              "p50": null
+            }
+          },
+          "work": {
+            "main": {
+              "beforeReadyMs": {
+                "p50": 3148
+              }
+            },
+            "worker": {
+              "beforeReadyMs": {
+                "p50": 3663.2
+              },
+              "criticalMs": {
+                "p50": 3590.8
+              }
+            }
+          }
+        },
+        "searchSteady": {
+          "live": {
+            "appInteractiveMs": {
+              "p50": 2423.7
+            },
+            "appVisibleMs": {
+              "p50": 2340.2
+            },
+            "visibleMs": {
+              "p50": 5656.8
+            },
+            "loadedMs": {
+              "p50": 19432.1
+            },
+            "loading": {
+              "longTaskTotalMs": {
+                "p50": 2996
+              }
+            }
+          },
+          "heap": {
+            "totalPeakMiB": {
+              "p50": 202.1
+            },
+            "totalRetainedMiB": {
+              "p50": 156.4
+            },
+            "peakMiB": {
+              "p50": 83.3
+            },
+            "workerPeakMiB": {
+              "p50": 161.1
+            },
+            "workerRetainedMiB": {
+              "p50": 117.1
+            }
+          },
+          "search": {
+            "inputReadyMs": {
+              "p50": 89.5
+            },
+            "firstCandidateMs": {
+              "p50": 276.5
+            },
+            "allResultsMs": {
+              "p50": 13567.1
+            },
+            "indexReadyFromOpenMs": {
+              "p50": 13586
+            },
+            "broadQueryMs": {
+              "p50": 150.2
+            },
+            "noMatchQueryMs": {
+              "p50": 65.5
+            }
+          },
+          "work": {
+            "main": {
+              "beforeReadyMs": {
+                "p50": 4061
+              }
+            },
+            "worker": {
+              "beforeReadyMs": {
+                "p50": 1200.9
+              },
+              "criticalMs": {
+                "p50": 1125.6
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "hosts": {
+    "core": {
+      "policy": "default",
+      "platform": "darwin",
+      "arch": "arm64",
+      "rate": 4,
+      "idleBefore": 0.805,
+      "nativeMs": 6.4,
+      "measuredMs": 26.2,
+      "idleDuring": 0.679
+    },
+    "footprint": {
+      "policy": "default",
+      "platform": "darwin",
+      "arch": "arm64",
+      "rate": 4,
+      "idleBefore": 0.805,
+      "nativeMs": 6.4,
+      "measuredMs": 26.2,
+      "idleDuring": 0.679
+    },
+    "after-leave.durationMs": {
+      "policy": "default",
+      "platform": "darwin",
+      "arch": "arm64",
+      "rate": 4,
+      "idleBefore": 0.805,
+      "nativeMs": 6.4,
+      "measuredMs": 26.2,
+      "idleDuring": 0.679
+    },
+    "after-leave.phone": {
+      "policy": "default",
+      "platform": "darwin",
+      "arch": "arm64",
+      "rate": 4,
+      "idleBefore": 0.805,
+      "nativeMs": 6.4,
+      "measuredMs": 26.2,
+      "idleDuring": 0.679
+    },
+    "after-leave.catalogs": {
+      "policy": "default",
+      "platform": "darwin",
+      "arch": "arm64",
+      "rate": 4,
+      "idleBefore": 0.805,
+      "nativeMs": 6.4,
+      "measuredMs": 26.2,
+      "idleDuring": 0.679
+    },
+    "after-leave.search": {
+      "policy": "default",
+      "platform": "darwin",
+      "arch": "arm64",
+      "rate": 4,
+      "idleBefore": 0.805,
+      "nativeMs": 6.4,
+      "measuredMs": 26.2,
+      "idleDuring": 0.679
+    },
+    "after-leave.guide": {
+      "policy": "default",
+      "platform": "darwin",
+      "arch": "arm64",
+      "rate": 4,
+      "idleBefore": 0.805,
+      "nativeMs": 6.4,
+      "measuredMs": 26.2,
+      "idleDuring": 0.679
+    },
+    "interactive": {
+      "policy": "default",
+      "platform": "darwin",
+      "arch": "arm64",
+      "rate": 20,
+      "idleBefore": 0.759,
+      "nativeMs": 6.3,
+      "measuredMs": 134.7,
+      "idleDuring": 0.755
+    },
+    "logos": {
+      "policy": "default",
+      "platform": "darwin",
+      "arch": "arm64",
+      "rate": 1,
+      "idleBefore": 0.819,
+      "nativeMs": 6.5,
+      "measuredMs": 6.5,
+      "idleDuring": 0.789
+    }
+  },
+  "memoryGrowth": {
+    "combined-xs": {
+      "profile": {
+        "liveEntries": 1000,
+        "movies": 5000,
+        "series": 5000,
+        "programmeTotal": 10000,
+        "exportMovies": 5000,
+        "exportSeries": 5000,
+        "epgProgrammes": 10,
+        "compactLive": false
+      },
+      "runs": 1,
+      "hosts": [
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.73,
+          "nativeMs": 6.5,
+          "measuredMs": 6.5,
+          "idleDuring": 0.711
+        }
+      ],
+      "programmesKept": 10000,
+      "dropped": 0,
+      "heapPeakMiB": 22.72,
+      "heapRetainedMiB": 12.69,
+      "combinedPeakMiB": 31.4,
+      "combinedRetainedMiB": 17,
+      "peakRssMiB": 244.19,
+      "retainedRssMiB": 213.17,
+      "firstCandidateMs": 50.4,
+      "allResultsMs": 117.1,
+      "unsupported": [],
+      "maxPeakMiB": 31.4,
+      "maxPeakRssMiB": 244.19
+    },
+    "combined-l": {
+      "profile": {
+        "liveEntries": 50000,
+        "movies": 200000,
+        "series": 200000,
+        "programmeTotal": 100000,
+        "exportMovies": 200000,
+        "exportSeries": 200000,
+        "epgProgrammes": 2,
+        "compactLive": false
+      },
+      "runs": 1,
+      "hosts": [
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.73,
+          "nativeMs": 6.5,
+          "measuredMs": 6.5,
+          "idleDuring": 0.711
+        }
+      ],
+      "programmesKept": 100000,
+      "dropped": 0,
+      "heapPeakMiB": 251.02,
+      "heapRetainedMiB": 156.25,
+      "combinedPeakMiB": 333.3,
+      "combinedRetainedMiB": 171.7,
+      "peakRssMiB": 725.81,
+      "retainedRssMiB": 510.7,
+      "firstCandidateMs": 84.1,
+      "allResultsMs": 2500.8,
+      "unsupported": [],
+      "maxPeakMiB": 333.3,
+      "maxPeakRssMiB": 725.81
+    },
+    "account-s": {
+      "profile": {
+        "liveEntries": 5000,
+        "movies": 20000,
+        "series": 5000,
+        "programmeTotal": 50000,
+        "exportMovies": 20000,
+        "exportSeries": 5000,
+        "epgProgrammes": 10,
+        "compactLive": false
+      },
+      "runs": 1,
+      "hosts": [
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.73,
+          "nativeMs": 6.5,
+          "measuredMs": 6.5,
+          "idleDuring": 0.711
+        }
+      ],
+      "programmesKept": 50000,
+      "dropped": 0,
+      "heapPeakMiB": 49.21,
+      "heapRetainedMiB": 32.21,
+      "combinedPeakMiB": 58.6,
+      "combinedRetainedMiB": 39.4,
+      "peakRssMiB": 328.17,
+      "retainedRssMiB": 258.61,
+      "firstCandidateMs": 62.9,
+      "allResultsMs": 228.4,
+      "unsupported": [],
+      "maxPeakMiB": 58.6,
+      "maxPeakRssMiB": 328.17
+    },
+    "account-m": {
+      "profile": {
+        "liveEntries": 20000,
+        "movies": 50000,
+        "series": 10000,
+        "programmeTotal": 100000,
+        "exportMovies": 50000,
+        "exportSeries": 10000,
+        "epgProgrammes": 5,
+        "compactLive": false
+      },
+      "runs": 1,
+      "hosts": [
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.73,
+          "nativeMs": 6.5,
+          "measuredMs": 6.5,
+          "idleDuring": 0.711
+        }
+      ],
+      "programmesKept": 100000,
+      "dropped": 0,
+      "heapPeakMiB": 110.06,
+      "heapRetainedMiB": 68.32,
+      "combinedPeakMiB": 136,
+      "combinedRetainedMiB": 80.1,
+      "peakRssMiB": 490.5,
+      "retainedRssMiB": 323.89,
+      "firstCandidateMs": 65.7,
+      "allResultsMs": 415.8,
+      "unsupported": [],
+      "maxPeakMiB": 136,
+      "maxPeakRssMiB": 490.5
+    },
+    "account-l": {
+      "profile": {
+        "liveEntries": 50000,
+        "movies": 100000,
+        "series": 20000,
+        "programmeTotal": 100000,
+        "exportMovies": 100000,
+        "exportSeries": 20000,
+        "epgProgrammes": 2,
+        "compactLive": false
+      },
+      "runs": 1,
+      "hosts": [
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.73,
+          "nativeMs": 6.5,
+          "measuredMs": 6.5,
+          "idleDuring": 0.711
+        }
+      ],
+      "programmesKept": 100000,
+      "dropped": 0,
+      "heapPeakMiB": 166.08,
+      "heapRetainedMiB": 107.51,
+      "combinedPeakMiB": 198.6,
+      "combinedRetainedMiB": 121.8,
+      "peakRssMiB": 592.27,
+      "retainedRssMiB": 414.84,
+      "firstCandidateMs": 82.2,
+      "allResultsMs": 665.9,
+      "unsupported": [],
+      "maxPeakMiB": 198.6,
+      "maxPeakRssMiB": 592.27
+    },
+    "live-l": {
+      "profile": {
+        "liveEntries": 50000,
+        "movies": 5000,
+        "series": 5000,
+        "programmeTotal": 10000,
+        "compactLive": false,
+        "exportMovies": 5000,
+        "exportSeries": 5000,
+        "epgProgrammes": 1
+      },
+      "runs": 1,
+      "hosts": [
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.651,
+          "nativeMs": 6.7,
+          "measuredMs": 6.7,
+          "idleDuring": 0.641
+        }
+      ],
+      "programmesKept": 10000,
+      "dropped": 0,
+      "heapPeakMiB": 116.63,
+      "heapRetainedMiB": 47.41,
+      "combinedPeakMiB": 132.7,
+      "combinedRetainedMiB": 54.3,
+      "peakRssMiB": 469.91,
+      "retainedRssMiB": 327.13,
+      "firstCandidateMs": 99.8,
+      "allResultsMs": 250,
+      "unsupported": [],
+      "maxPeakMiB": 132.7,
+      "maxPeakRssMiB": 469.91
+    },
+    "live-xl": {
+      "profile": {
+        "liveEntries": 100000,
+        "movies": 5000,
+        "series": 5000,
+        "programmeTotal": 10000,
+        "compactLive": false,
+        "exportMovies": 5000,
+        "exportSeries": 5000,
+        "epgProgrammes": 1
+      },
+      "runs": 1,
+      "hosts": [
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.651,
+          "nativeMs": 6.7,
+          "measuredMs": 6.7,
+          "idleDuring": 0.641
+        }
+      ],
+      "programmesKept": 10000,
+      "dropped": 0,
+      "heapPeakMiB": 205.91,
+      "heapRetainedMiB": 80.48,
+      "combinedPeakMiB": 236.7,
+      "combinedRetainedMiB": 89.6,
+      "peakRssMiB": 611.47,
+      "retainedRssMiB": 403.22,
+      "firstCandidateMs": 148.6,
+      "allResultsMs": 299.1,
+      "unsupported": [],
+      "maxPeakMiB": 236.7,
+      "maxPeakRssMiB": 611.47
+    },
+    "live-xxl": {
+      "profile": {
+        "liveEntries": 200000,
+        "movies": 5000,
+        "series": 5000,
+        "programmeTotal": 10000,
+        "compactLive": true,
+        "exportMovies": 5000,
+        "exportSeries": 5000,
+        "epgProgrammes": 1
+      },
+      "runs": 1,
+      "hosts": [
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.651,
+          "nativeMs": 6.7,
+          "measuredMs": 6.7,
+          "idleDuring": 0.641
+        }
+      ],
+      "programmesKept": 10000,
+      "dropped": 0,
+      "heapPeakMiB": 356.47,
+      "heapRetainedMiB": 146.15,
+      "combinedPeakMiB": 409.2,
+      "combinedRetainedMiB": 159.8,
+      "peakRssMiB": 917.36,
+      "retainedRssMiB": 491.25,
+      "firstCandidateMs": 215.2,
+      "allResultsMs": 549,
+      "unsupported": [],
+      "maxPeakMiB": 409.2,
+      "maxPeakRssMiB": 917.36
+    },
+    "live-mixed": {
+      "profile": {
+        "liveEntries": 200000,
+        "movies": 5000,
+        "series": 5000,
+        "programmeTotal": 10000,
+        "compactLive": true,
+        "exportMovies": 5000,
+        "exportSeries": 5000,
+        "epgProgrammes": 1,
+        "mixedLive": true
+      },
+      "runs": 1,
+      "hosts": [
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.651,
+          "nativeMs": 6.7,
+          "measuredMs": 6.7,
+          "idleDuring": 0.641
+        }
+      ],
+      "programmesKept": 10000,
+      "dropped": 0,
+      "heapPeakMiB": 360.91,
+      "heapRetainedMiB": 170.69,
+      "combinedPeakMiB": 391.1,
+      "combinedRetainedMiB": 184.3,
+      "peakRssMiB": 1001.16,
+      "retainedRssMiB": 570.03,
+      "firstCandidateMs": 349,
+      "allResultsMs": 698.5,
+      "unsupported": [],
+      "maxPeakMiB": 391.1,
+      "maxPeakRssMiB": 1001.16
+    },
+    "epg-shared": {
+      "profile": {
+        "liveEntries": 25000,
+        "movies": 5000,
+        "series": 5000,
+        "programmeTotal": 100000,
+        "compactLive": false,
+        "exportMovies": 5000,
+        "exportSeries": 5000,
+        "epgProgrammes": 10,
+        "epgChannels": 10000
+      },
+      "runs": 3,
+      "hosts": [
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.683,
+          "nativeMs": 6.7,
+          "measuredMs": 6.7,
+          "idleDuring": 0.749
+        },
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.675,
+          "nativeMs": 6.3,
+          "measuredMs": 6.3,
+          "idleDuring": 0.752
+        },
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.718,
+          "nativeMs": 6.6,
+          "measuredMs": 6.6,
+          "idleDuring": 0.75
+        }
+      ],
+      "indexedProgrammes": 250000,
+      "programmesKept": 100000,
+      "dropped": 0,
+      "heapPeakMiB": 104.79,
+      "heapRetainedMiB": 39.4,
+      "combinedPeakMiB": 114.6,
+      "combinedRetainedMiB": 58.6,
+      "peakRssMiB": 465.73,
+      "retainedRssMiB": 338.55,
+      "firstCandidateMs": 82.5,
+      "allResultsMs": 298.5,
+      "unsupported": [],
+      "maxPeakMiB": 120.4,
+      "maxPeakRssMiB": 468.03
+    },
+    "epg-shared-heavy": {
+      "profile": {
+        "liveEntries": 50000,
+        "movies": 5000,
+        "series": 5000,
+        "programmeTotal": 100000,
+        "compactLive": false,
+        "exportMovies": 5000,
+        "exportSeries": 5000,
+        "epgProgrammes": 10,
+        "epgChannels": 10000
+      },
+      "runs": 3,
+      "hosts": [
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.683,
+          "nativeMs": 6.7,
+          "measuredMs": 6.7,
+          "idleDuring": 0.749
+        },
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.675,
+          "nativeMs": 6.3,
+          "measuredMs": 6.3,
+          "idleDuring": 0.752
+        },
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.718,
+          "nativeMs": 6.6,
+          "measuredMs": 6.6,
+          "idleDuring": 0.75
+        }
+      ],
+      "indexedProgrammes": 500000,
+      "programmesKept": 100000,
+      "dropped": 0,
+      "heapPeakMiB": 153.72,
+      "heapRetainedMiB": 52.65,
+      "combinedPeakMiB": 174.4,
+      "combinedRetainedMiB": 74.1,
+      "peakRssMiB": 534.34,
+      "retainedRssMiB": 344.02,
+      "firstCandidateMs": 99.4,
+      "allResultsMs": 349.3,
+      "unsupported": [],
+      "maxPeakMiB": 190.1,
+      "maxPeakRssMiB": 545.58
+    },
+    "epg-sparse": {
+      "profile": {
+        "liveEntries": 100,
+        "movies": 5000,
+        "series": 5000,
+        "programmeTotal": 100000,
+        "compactLive": false,
+        "exportMovies": 5000,
+        "exportSeries": 5000,
+        "epgProgrammes": 10,
+        "epgChannels": 10000
+      },
+      "runs": 3,
+      "hosts": [
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.683,
+          "nativeMs": 6.7,
+          "measuredMs": 6.7,
+          "idleDuring": 0.749
+        },
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.675,
+          "nativeMs": 6.3,
+          "measuredMs": 6.3,
+          "idleDuring": 0.752
+        },
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.718,
+          "nativeMs": 6.6,
+          "measuredMs": 6.6,
+          "idleDuring": 0.75
+        }
+      ],
+      "indexedProgrammes": 1000,
+      "programmesKept": 100000,
+      "dropped": 0,
+      "heapPeakMiB": 80.11,
+      "heapRetainedMiB": 23.61,
+      "combinedPeakMiB": 98.4,
+      "combinedRetainedMiB": 33.9,
+      "peakRssMiB": 408.3,
+      "retainedRssMiB": 333.56,
+      "firstCandidateMs": 65.8,
+      "allResultsMs": 115.7,
+      "visibleTokenBytes": 16800,
+      "longQueryScoreBytes": 404100,
+      "ask1000Ms": 0.5,
+      "unsupported": [],
+      "maxPeakMiB": 109.9,
+      "maxPeakRssMiB": 410.89
+    }
+  },
+  "cacheWrites": {
+    "combined-xs": {
+      "profile": {
+        "liveEntries": 1000,
+        "movies": 5000,
+        "series": 5000,
+        "programmeTotal": 10000,
+        "exportMovies": 5000,
+        "exportSeries": 5000,
+        "epgProgrammes": 10
+      },
+      "runs": 1,
+      "hosts": [
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.801,
+          "nativeMs": 6.5,
+          "measuredMs": 6.5,
+          "idleDuring": 0.785
+        }
+      ],
+      "cold": {
+        "cacheTx": 4,
+        "userTx": 1,
+        "writeRequests": 47,
+        "userRequests": 1,
+        "metadataPuts": 27,
+        "bodyPuts": 11,
+        "indexPuts": 4,
+        "logicalWriteBytes": 3786912,
+        "abortedTx": 0,
+        "abortedRequests": 0
+      },
+      "warm": {
+        "cacheTx": 0,
+        "userTx": 0,
+        "writeRequests": 0,
+        "userRequests": 0,
+        "metadataPuts": 0,
+        "bodyPuts": 0,
+        "indexPuts": 0,
+        "logicalWriteBytes": 0,
+        "abortedTx": 0,
+        "abortedRequests": 0
+      },
+      "unchanged": {
+        "cacheTx": 4,
+        "userTx": 0,
+        "writeRequests": 6,
+        "userRequests": 0,
+        "metadataPuts": 6,
+        "bodyPuts": 0,
+        "indexPuts": 0,
+        "logicalWriteBytes": 0,
+        "abortedTx": 0,
+        "abortedRequests": 0
+      },
+      "renewed": {
+        "cacheTx": 0,
+        "userTx": 0,
+        "writeRequests": 0,
+        "userRequests": 0,
+        "metadataPuts": 0,
+        "bodyPuts": 0,
+        "indexPuts": 0,
+        "logicalWriteBytes": 0,
+        "abortedTx": 0,
+        "abortedRequests": 0
+      },
+      "changed": {
+        "cacheTx": 4,
+        "userTx": 0,
+        "writeRequests": 15,
+        "userRequests": 0,
+        "metadataPuts": 11,
+        "bodyPuts": 1,
+        "indexPuts": 1,
+        "logicalWriteBytes": 2115857,
+        "abortedTx": 0,
+        "abortedRequests": 0
+      }
+    },
+    "account-l": {
+      "profile": {
+        "liveEntries": 50000,
+        "movies": 100000,
+        "series": 20000,
+        "programmeTotal": 100000,
+        "exportMovies": 100000,
+        "exportSeries": 20000,
+        "epgProgrammes": 2
+      },
+      "runs": 1,
+      "hosts": [
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.801,
+          "nativeMs": 6.5,
+          "measuredMs": 6.5,
+          "idleDuring": 0.785
+        }
+      ],
+      "cold": {
+        "cacheTx": 4,
+        "userTx": 1,
+        "writeRequests": 79,
+        "userRequests": 1,
+        "metadataPuts": 27,
+        "bodyPuts": 43,
+        "indexPuts": 4,
+        "logicalWriteBytes": 50606760,
+        "abortedTx": 0,
+        "abortedRequests": 0
+      },
+      "warm": {
+        "cacheTx": 0,
+        "userTx": 0,
+        "writeRequests": 0,
+        "userRequests": 0,
+        "metadataPuts": 0,
+        "bodyPuts": 0,
+        "indexPuts": 0,
+        "logicalWriteBytes": 0,
+        "abortedTx": 0,
+        "abortedRequests": 0
+      },
+      "unchanged": {
+        "cacheTx": 4,
+        "userTx": 0,
+        "writeRequests": 6,
+        "userRequests": 0,
+        "metadataPuts": 6,
+        "bodyPuts": 0,
+        "indexPuts": 0,
+        "logicalWriteBytes": 0,
+        "abortedTx": 0,
+        "abortedRequests": 0
+      },
+      "renewed": {
+        "cacheTx": 0,
+        "userTx": 0,
+        "writeRequests": 0,
+        "userRequests": 0,
+        "metadataPuts": 0,
+        "bodyPuts": 0,
+        "indexPuts": 0,
+        "logicalWriteBytes": 0,
+        "abortedTx": 0,
+        "abortedRequests": 0
+      },
+      "changed": {
+        "cacheTx": 4,
+        "userTx": 0,
+        "writeRequests": 15,
+        "userRequests": 0,
+        "metadataPuts": 11,
+        "bodyPuts": 1,
+        "indexPuts": 1,
+        "logicalWriteBytes": 28015228,
+        "abortedTx": 0,
+        "abortedRequests": 0
+      }
+    }
+  },
+  "unsupported": [
+    "interactive.50mbps.searchCold.idb.commitsPerCatalogRequest.p50",
+    "interactive.50mbps.searchCold.idb.readsPerCatalogRequest.p50",
+    "interactive.unthrottled.searchCold.idb.commitsPerCatalogRequest.p50",
+    "interactive.unthrottled.searchCold.idb.readsPerCatalogRequest.p50"
+  ],
+  "interactive": {
+    "device": "webos4",
+    "cpuRate": 20,
+    "workerThrottle": false,
+    "idbLatency": {
+      "readMs": 1.5,
+      "commitMs": 6,
+      "fsyncMs": 5
+    },
+    "runs": 5,
+    "minRounds": 3,
+    "warmNetwork": "unthrottled",
+    "fixture": {
+      "liveEntries": 50000,
+      "movies": 200000,
+      "series": 200000,
+      "categories": 5000,
+      "m3uChannels": 200000,
+      "epgProgrammes": 2,
+      "m3uMiB": 30.01,
+      "xtreamPlaylistMiB": 77.17,
+      "epgMiB": 20.62,
+      "liveStreamsMiB": 10.53,
+      "vodMiB": 42.2,
+      "seriesMiB": 33.24
+    },
+    "networks": [
+      "unthrottled",
+      "50mbps"
+    ],
+    "flows": [
+      "m3u",
+      "m3uWarm",
+      "xtreamMovies",
+      "xtreamMoviesWarm",
+      "searchCold",
+      "searchSteady",
+      "searchSteadyWarm"
+    ]
+  },
+  "catalog": {
+    "movies": {
+      "profile": {
+        "liveEntries": 50,
+        "movies": 100000,
+        "series": 50,
+        "epgProgrammes": 2,
+        "exportMovies": 0,
+        "exportSeries": 0,
+        "categories": 100
+      },
+      "runs": 1,
+      "hosts": [
+        {
+          "policy": "default",
+          "platform": "darwin",
+          "arch": "arm64",
+          "rate": 1,
+          "idleBefore": 0.749,
+          "nativeMs": 6.6,
+          "measuredMs": 6.6,
+          "idleDuring": 0.777
+        }
+      ],
+      "warmMiB": 0.76,
+      "renewalTx": 1
+    }
+  },
+  "render": {
+    "version": 2,
+    "target": "desktop",
+    "timing": "dispatch",
+    "profile": {
+      "platform": "darwin",
+      "arch": "arm64",
+      "viewport": {
+        "width": 1920,
+        "height": 1080
+      },
+      "rounds": 5,
+      "keys": 60,
+      "intervalMs": 150,
+      "idleMs": 1000,
+      "tailMs": 1000,
+      "settleMs": 2700,
+      "fixture": "7a7dfb2a85ff330202968131bd3159dcd38571a0823a895ed0fcf9258c2fabe2"
+    },
+    "paths": {
+      "live": "bf883bcafc3fcb31127f732df35b828f6661db523d8415155be10ece9af6ad15",
+      "groups": "17027d8a1aa352bc478164c681edffe31b567396ad17c2697f5222d934ef56cd",
+      "settings": "cb0466c8a418be1d23ec2f21e87a37c18ab38a0c73afabd6b58890ea80fbe62f",
+      "sidebar": "e02446fee4db48d7d95a6a3439d217e3661405720ca11c797228bc09a45b0bde",
+      "guideChannels": "dcc0a5476d81ca7ae8d385b09377aebaed66fe292c6e5e77fdb14fd8946e506c",
+      "guidePrograms": "236fd4dc17b138e493878e9be9b4818e63e1afb01c22de1ab54dfefadc487097",
+      "menu": "86bcf140965c6c11d4574dd84c12a32caf134c1d7a62f206291a4eb6543d2cc7",
+      "aspect": "6eb53a4eb72af0ce6f37e772e2ede93a0076ced205ce95bfc97f26626a915905"
+    },
+    "build": {
+      "sha256": "de0ce2843fd19b95df7169d719c91f0a60b41faa568b883edd915b99f3372981",
+      "appSha256": "14dd62ffdd05cecb1f03ade110000b9de73e5401bac5242d35aafaf6bd8eafa3"
+    },
+    "host": {
+      "policy": "default",
+      "platform": "darwin",
+      "arch": "arm64",
+      "rate": 1,
+      "idleBefore": 0.768,
+      "nativeMs": 6.4,
+      "measuredMs": 6.4,
+      "idleDuring": 0.808
+    },
+    "scenes": {
+      "live": {
+        "rendererCpuMsPerKey": 14.4792,
+        "gpuCpuMsPerKey": 5.7077,
+        "totalCpuMsPerKey": 20.1869,
+        "drawFramesPerKey": 3.4333,
+        "rasterTasksPerKey": 3.3333,
+        "paintAreaPerKey": 199065,
+        "forcedLayoutMsPerKey": 0.8153,
+        "idleDrawFramesPerSecond": 18.9204
+      },
+      "groups": {
+        "rendererCpuMsPerKey": 12.8393,
+        "gpuCpuMsPerKey": 11.1558,
+        "totalCpuMsPerKey": 23.9951,
+        "drawFramesPerKey": 9.0667,
+        "rasterTasksPerKey": 2.1667,
+        "paintAreaPerKey": 215732,
+        "forcedLayoutMsPerKey": 0,
+        "idleDrawFramesPerSecond": 19.9112
+      },
+      "settings": {
+        "rendererCpuMsPerKey": 15.7915,
+        "gpuCpuMsPerKey": 11.0119,
+        "totalCpuMsPerKey": 26.8034,
+        "drawFramesPerKey": 9.2333,
+        "rasterTasksPerKey": 3.25,
+        "paintAreaPerKey": 159933.8333,
+        "forcedLayoutMsPerKey": 0.4212,
+        "idleDrawFramesPerSecond": 18.9107
+      },
+      "sidebar": {
+        "rendererCpuMsPerKey": 13.8198,
+        "gpuCpuMsPerKey": 28.5639,
+        "totalCpuMsPerKey": 42.6951,
+        "drawFramesPerKey": 9.0833,
+        "rasterTasksPerKey": 2.45,
+        "paintAreaPerKey": 392517.3333,
+        "forcedLayoutMsPerKey": 0.2691,
+        "idleDrawFramesPerSecond": 0
+      },
+      "guideChannels": {
+        "rendererCpuMsPerKey": 15.224,
+        "gpuCpuMsPerKey": 12.7981,
+        "totalCpuMsPerKey": 28.0221,
+        "drawFramesPerKey": 9.85,
+        "rasterTasksPerKey": 2.3167,
+        "paintAreaPerKey": 146489.4167,
+        "forcedLayoutMsPerKey": 0.3851,
+        "idleDrawFramesPerSecond": 59.7481
+      },
+      "guidePrograms": {
+        "rendererCpuMsPerKey": 11.1303,
+        "gpuCpuMsPerKey": 12.2771,
+        "totalCpuMsPerKey": 23.4074,
+        "drawFramesPerKey": 9.85,
+        "rasterTasksPerKey": 1.3333,
+        "paintAreaPerKey": 227040,
+        "forcedLayoutMsPerKey": 0,
+        "idleDrawFramesPerSecond": 59.7333
+      },
+      "menu": {
+        "rendererCpuMsPerKey": 12.1723,
+        "gpuCpuMsPerKey": 28.3254,
+        "totalCpuMsPerKey": 40.4977,
+        "drawFramesPerKey": 9.0667,
+        "rasterTasksPerKey": 1,
+        "paintAreaPerKey": 104469,
+        "forcedLayoutMsPerKey": 0.2175,
+        "idleDrawFramesPerSecond": 0
+      },
+      "aspect": {
+        "rendererCpuMsPerKey": 12.0874,
+        "gpuCpuMsPerKey": 27.9329,
+        "totalCpuMsPerKey": 40.0203,
+        "drawFramesPerKey": 9.0667,
+        "rasterTasksPerKey": 1.6667,
+        "paintAreaPerKey": 69258,
+        "forcedLayoutMsPerKey": 0.222,
+        "idleDrawFramesPerSecond": 0
+      }
+    },
+    "unsupported": [],
+    "sceneRounds": {
+      "live": 5,
+      "groups": 4,
+      "settings": 4,
+      "sidebar": 3,
+      "guideChannels": 5,
+      "guidePrograms": 4,
+      "menu": 3,
+      "aspect": 4
+    },
+    "earlySamples": {
+      "groups": [
+        {
+          "rendererCpuMsPerKey": 4.063283333333334,
+          "gpuCpuMsPerKey": 3.716733333333333,
+          "totalCpuMsPerKey": 7.780016666666667,
+          "drawFramesPerKey": 9.083333333333334,
+          "rasterTasksPerKey": 2.1666666666666665,
+          "paintAreaPerKey": 215732,
+          "forcedLayoutMsPerKey": 0,
+          "idleDrawFramesPerSecond": 19.958426597397622
+        },
+        {
+          "rendererCpuMsPerKey": 12.978083333333332,
+          "gpuCpuMsPerKey": 11.224799999999998,
+          "totalCpuMsPerKey": 24.202883333333332,
+          "drawFramesPerKey": 9.066666666666666,
+          "rasterTasksPerKey": 2.1666666666666665,
+          "paintAreaPerKey": 215732,
+          "forcedLayoutMsPerKey": 0,
+          "idleDrawFramesPerSecond": 19.904518027024363
+        },
+        {
+          "rendererCpuMsPerKey": 12.785966666666667,
+          "gpuCpuMsPerKey": 11.1688,
+          "totalCpuMsPerKey": 23.954766666666664,
+          "drawFramesPerKey": 9.05,
+          "rasterTasksPerKey": 2.1666666666666665,
+          "paintAreaPerKey": 215732,
+          "forcedLayoutMsPerKey": 0,
+          "idleDrawFramesPerSecond": 18.89874054814305
+        },
+        {
+          "rendererCpuMsPerKey": 12.892683333333334,
+          "gpuCpuMsPerKey": 11.142850000000001,
+          "totalCpuMsPerKey": 24.035533333333333,
+          "drawFramesPerKey": 9.066666666666666,
+          "rasterTasksPerKey": 2.1666666666666665,
+          "paintAreaPerKey": 215732,
+          "forcedLayoutMsPerKey": 0,
+          "idleDrawFramesPerSecond": 19.91791825885526
+        }
+      ],
+      "settings": [
+        {
+          "rendererCpuMsPerKey": 5.242050000000001,
+          "gpuCpuMsPerKey": 3.9335499999999994,
+          "totalCpuMsPerKey": 9.1756,
+          "drawFramesPerKey": 9.233333333333333,
+          "rasterTasksPerKey": 3.25,
+          "paintAreaPerKey": 159933.83333333334,
+          "forcedLayoutMsPerKey": 0.1542,
+          "idleDrawFramesPerSecond": 19.947179867710304
+        },
+        {
+          "rendererCpuMsPerKey": 15.729516666666667,
+          "gpuCpuMsPerKey": 11.054300000000001,
+          "totalCpuMsPerKey": 26.783816666666667,
+          "drawFramesPerKey": 9.233333333333333,
+          "rasterTasksPerKey": 3.25,
+          "paintAreaPerKey": 159933.83333333334,
+          "forcedLayoutMsPerKey": 0.4078,
+          "idleDrawFramesPerSecond": 18.91160714818936
+        },
+        {
+          "rendererCpuMsPerKey": 15.866366666666664,
+          "gpuCpuMsPerKey": 11.333116666666665,
+          "totalCpuMsPerKey": 27.19948333333333,
+          "drawFramesPerKey": 9.216666666666667,
+          "rasterTasksPerKey": 3.2666666666666666,
+          "paintAreaPerKey": 159968.3,
+          "forcedLayoutMsPerKey": 0.4346,
+          "idleDrawFramesPerSecond": 18.885534773736385
+        },
+        {
+          "rendererCpuMsPerKey": 15.853566666666666,
+          "gpuCpuMsPerKey": 10.969416666666666,
+          "totalCpuMsPerKey": 26.822983333333333,
+          "drawFramesPerKey": 9.233333333333333,
+          "rasterTasksPerKey": 3.25,
+          "paintAreaPerKey": 159933.83333333334,
+          "forcedLayoutMsPerKey": 0.45461666666666667,
+          "idleDrawFramesPerSecond": 18.909837892926525
+        }
+      ],
+      "sidebar": [
+        {
+          "rendererCpuMsPerKey": 13.624199999999998,
+          "gpuCpuMsPerKey": 29.085483333333332,
+          "totalCpuMsPerKey": 42.70968333333333,
+          "drawFramesPerKey": 9.083333333333334,
+          "rasterTasksPerKey": 2.45,
+          "paintAreaPerKey": 392517.3333333333,
+          "forcedLayoutMsPerKey": 0.30246666666666666,
+          "idleDrawFramesPerSecond": 0
+        },
+        {
+          "rendererCpuMsPerKey": 13.819783333333332,
+          "gpuCpuMsPerKey": 28.022083333333338,
+          "totalCpuMsPerKey": 41.84186666666667,
+          "drawFramesPerKey": 9.083333333333334,
+          "rasterTasksPerKey": 2.45,
+          "paintAreaPerKey": 392517.3333333333,
+          "forcedLayoutMsPerKey": 0.2573333333333333,
+          "idleDrawFramesPerSecond": 0
+        },
+        {
+          "rendererCpuMsPerKey": 14.1312,
+          "gpuCpuMsPerKey": 28.563916666666668,
+          "totalCpuMsPerKey": 42.695116666666664,
+          "drawFramesPerKey": 9.066666666666666,
+          "rasterTasksPerKey": 2.45,
+          "paintAreaPerKey": 392517.3333333333,
+          "forcedLayoutMsPerKey": 0.2691166666666666,
+          "idleDrawFramesPerSecond": 0
+        }
+      ],
+      "guidePrograms": [
+        {
+          "rendererCpuMsPerKey": 10.571333333333332,
+          "gpuCpuMsPerKey": 11.259816666666664,
+          "totalCpuMsPerKey": 21.831149999999994,
+          "drawFramesPerKey": 9.85,
+          "rasterTasksPerKey": 1.3333333333333333,
+          "paintAreaPerKey": 227040,
+          "forcedLayoutMsPerKey": 0,
+          "idleDrawFramesPerSecond": 59.72877164794667
+        },
+        {
+          "rendererCpuMsPerKey": 11.260866666666669,
+          "gpuCpuMsPerKey": 12.583083333333333,
+          "totalCpuMsPerKey": 23.84395,
+          "drawFramesPerKey": 9.85,
+          "rasterTasksPerKey": 1.3333333333333333,
+          "paintAreaPerKey": 227040,
+          "forcedLayoutMsPerKey": 0,
+          "idleDrawFramesPerSecond": 59.73775127191629
+        },
+        {
+          "rendererCpuMsPerKey": 11.816283333333333,
+          "gpuCpuMsPerKey": 12.800166666666664,
+          "totalCpuMsPerKey": 24.616449999999997,
+          "drawFramesPerKey": 9.85,
+          "rasterTasksPerKey": 1.3333333333333333,
+          "paintAreaPerKey": 227040,
+          "forcedLayoutMsPerKey": 0,
+          "idleDrawFramesPerSecond": 60.52848311652229
+        },
+        {
+          "rendererCpuMsPerKey": 10.999666666666668,
+          "gpuCpuMsPerKey": 11.9712,
+          "totalCpuMsPerKey": 22.970866666666666,
+          "drawFramesPerKey": 9.85,
+          "rasterTasksPerKey": 1.3333333333333333,
+          "paintAreaPerKey": 227040,
+          "forcedLayoutMsPerKey": 0,
+          "idleDrawFramesPerSecond": 59.718546490390786
+        }
+      ],
+      "menu": [
+        {
+          "rendererCpuMsPerKey": 11.839383333333334,
+          "gpuCpuMsPerKey": 27.6115,
+          "totalCpuMsPerKey": 39.45088333333334,
+          "drawFramesPerKey": 9.066666666666666,
+          "rasterTasksPerKey": 1,
+          "paintAreaPerKey": 104469,
+          "forcedLayoutMsPerKey": 0.20081666666666667,
+          "idleDrawFramesPerSecond": 0
+        },
+        {
+          "rendererCpuMsPerKey": 12.717633333333332,
+          "gpuCpuMsPerKey": 29.407383333333332,
+          "totalCpuMsPerKey": 42.12501666666667,
+          "drawFramesPerKey": 9.05,
+          "rasterTasksPerKey": 1,
+          "paintAreaPerKey": 104469,
+          "forcedLayoutMsPerKey": 0.21745,
+          "idleDrawFramesPerSecond": 0
+        },
+        {
+          "rendererCpuMsPerKey": 12.1723,
+          "gpuCpuMsPerKey": 28.32536666666666,
+          "totalCpuMsPerKey": 40.49766666666666,
+          "drawFramesPerKey": 9.083333333333334,
+          "rasterTasksPerKey": 1,
+          "paintAreaPerKey": 104469,
+          "forcedLayoutMsPerKey": 0.25231666666666663,
+          "idleDrawFramesPerSecond": 0
+        }
+      ],
+      "aspect": [
+        {
+          "rendererCpuMsPerKey": 12.13265,
+          "gpuCpuMsPerKey": 27.921983333333333,
+          "totalCpuMsPerKey": 40.054633333333335,
+          "drawFramesPerKey": 9.066666666666666,
+          "rasterTasksPerKey": 1.6666666666666667,
+          "paintAreaPerKey": 69258,
+          "forcedLayoutMsPerKey": 0.23906666666666665,
+          "idleDrawFramesPerSecond": 0
+        },
+        {
+          "rendererCpuMsPerKey": 10.261316666666666,
+          "gpuCpuMsPerKey": 27.24983333333333,
+          "totalCpuMsPerKey": 37.51115,
+          "drawFramesPerKey": 9.05,
+          "rasterTasksPerKey": 1.6666666666666667,
+          "paintAreaPerKey": 69258,
+          "forcedLayoutMsPerKey": 0.17541666666666667,
+          "idleDrawFramesPerSecond": 0
+        },
+        {
+          "rendererCpuMsPerKey": 12.042116666666667,
+          "gpuCpuMsPerKey": 27.94383333333333,
+          "totalCpuMsPerKey": 39.985949999999995,
+          "drawFramesPerKey": 9.066666666666666,
+          "rasterTasksPerKey": 1.6666666666666667,
+          "paintAreaPerKey": 69258,
+          "forcedLayoutMsPerKey": 0.22455,
+          "idleDrawFramesPerSecond": 0
+        },
+        {
+          "rendererCpuMsPerKey": 12.67295,
+          "gpuCpuMsPerKey": 28.566866666666666,
+          "totalCpuMsPerKey": 41.23981666666667,
+          "drawFramesPerKey": 9.083333333333334,
+          "rasterTasksPerKey": 1.6666666666666667,
+          "paintAreaPerKey": 69258,
+          "forcedLayoutMsPerKey": 0.21943333333333334,
+          "idleDrawFramesPerSecond": 0
+        }
+      ]
+    }
+  },
+  "logos": {
+    "channels": 1000,
+    "keys": 48,
+    "delayMs": 40,
+    "rounds": 3,
+    "browser": "159.0.8154.6",
+    "pngBytes": 59626
+  },
+  "profileDefaults": {
+    "useEnvironment": true,
+    "shared": {
+      "m3uChannels": 1
+    },
+    "memoryGrowth": {
+      "categories": 5000,
+      "cpuRate": 1,
+      "idbReadMs": 1.5,
+      "idbCommitMs": 6,
+      "fsyncMs": 5,
+      "workerThrottle": false
+    },
+    "cacheWrites": {
+      "categories": 5000,
+      "compactLive": false
+    }
+  }
+}

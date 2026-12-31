@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="160" height="160" viewBox="0 0 160 160">
+  <defs>
+    <radialGradient id="bg" cx="36%" cy="26%" r="86%">
+      <stop offset="0%" stop-color="#1E3052"/>
+      <stop offset="56%" stop-color="#101725"/>
+      <stop offset="100%" stop-color="#0B0D12"/>
+    </radialGradient>
+    <radialGradient id="halo" cx="50%" cy="50%" r="46%">
+      <stop offset="0%" stop-color="#5EA8FF" stop-opacity="0.26"/>
+      <stop offset="100%" stop-color="#5EA8FF" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="sGrad" x1="42" y1="32" x2="118" y2="128" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF"/>
+      <stop offset="44%" stop-color="#DBEAFE"/>
+      <stop offset="68%" stop-color="#60A5FA"/>
+      <stop offset="100%" stop-color="#2563EB"/>
+    </linearGradient>
+    <radialGradient id="liveGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#EF4444" stop-opacity="0.5"/>
+      <stop offset="100%" stop-color="#EF4444" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <!-- Full-bleed Cinema Obsidian background -->
+  <rect width="160" height="160" fill="url(#bg)"/>
+  <circle cx="80" cy="80" r="68" fill="url(#halo)"/>
+
+  <!-- Continuous smooth S stream mark -->
+  <path d="M 103 42 L 66 42 A 19 19 0 0 0 66 80 L 94 80 A 19 19 0 0 1 94 118 L 57 118"
+        fill="none" stroke="url(#sGrad)" stroke-width="21" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Crisp live crimson dot in the top-right corner -->
+  <circle cx="129" cy="34" r="16" fill="url(#liveGlow)"/>
+  <circle cx="129" cy="34" r="7.5" fill="#EF4444"/>
+</svg>
